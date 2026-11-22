@@ -1,0 +1,5 @@
+inputs:
+  nixpkgs:
+    url: github:cachix/devenv-nixpkgs/rolling
+# Ports are shared with deps.edn, vite.config.js and squint.edn.
+strict_ports: true

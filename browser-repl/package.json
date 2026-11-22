@@ -1,0 +1,14 @@
+{
+  "name": "hyper-prosemirror-browser-repl",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only Squint browser nREPL for hyper-prosemirror",
+  "scripts": {
+    "dev": "vite dev",
+    "postinstall": "node patches/squint-1065.mjs"
+  },
+  "devDependencies": {
+    "squint-cljs": "0.16.213",
+    "vite": "^8.3.8"
+  }
+}

@@ -1,0 +1,53 @@
+(ns hpm.web
+  "Minimal Hyper application; restart with (start!) after changing handler options."
+  (:require [clojure.java.io :as io]
+            [hyper.core :as h]))
+
+(defonce server* (atom nil))
+(defonce code-version* (atom 0))
+(defonce hyper-state* (atom {}))
+
+(defn home [_]
+  [:main
+   [:h1 "hyper-prosemirror"]
+   [:p "Hyper project skeleton. Ready for ProseMirror integration."]])
+
+(def routes [["/" {:name :home :title "hyper-prosemirror" :get #'home}]])
+
+(defn page-head [_]
+  (let [css (slurp (io/resource "public/app.css"))
+        digest (.digest (java.security.MessageDigest/getInstance "SHA-256")
+                        (.getBytes css java.nio.charset.StandardCharsets/UTF_8))
+        version (.formatHex (java.util.HexFormat/of) digest)]
+    [[:link {:rel "stylesheet" :href (str "/app.css?v=" version)}]]))
+
+(defn watch-code!
+  "Re-evaluating view functions refreshes connected clients."
+  []
+  (doseq [v (vals (ns-interns 'hpm.web)) :when (fn? @v)]
+    (add-watch v ::reload (fn [& _] (swap! code-version* inc)))))
+
+(defn make-handler []
+  (h/create-handler #'routes
+    :static-resources "public"
+    :app-state hyper-state*
+    :watches [code-version*]
+    :source-map? (= "true" (System/getenv "SOURCE_MAPS"))
+    :head #'page-head))
+
+(defn stop! []
+  (when-let [server @server*]
+    (h/stop! server)
+    (reset! server* nil)))
+
+(defn start!
+  ([] (start! {}))
+  ([{:keys [port] :or {port 3010}}]
+   (stop!)
+   (watch-code!)
+   (reset! server* (h/start! (make-handler) {:port port}))
+   (println (str "hyper-prosemirror: http://localhost:" port))
+   @server*))
+
+(defn -main [& _]
+  (start! {:port (Integer/parseInt (or (System/getenv "PORT") "3010"))}))
