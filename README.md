@@ -1,13 +1,20 @@
 # hyper-prosemirror
 
-Collaborative ProseMirror demo using Hyper v0.3.0 and the native Clojure step
-validator in `../prosemirror-clj`. Open two tabs: local typing is immediate;
-the server validates and orders steps, and Hyper delivers changes over SSE.
+Two independent collaborative editor demos in one Hyper v0.3.0 application:
+
+- `/` — links to both editors.
+- `/prosemirror` — rich text, validated by native Clojure in `../prosemirror-clj`.
+- `/markdown` — CodeMirror 6 source editing, with a JVM-rendered Markdown preview.
+
+Open either editor in two tabs: typing is local and immediate; the server orders
+and validates updates. Hyper announces versions over SSE; editors pull changes
+and submit batches over HTTP. Both editors show remote carets and selections.
+The two views do **not** edit or convert the same document.
 
 This is an in-memory, anonymous demo, not a production service: restarting the
-JVM loses the document. There is no authentication, persistence, presence or
-multi-document routing. Recovery preserves unsaved edits as downloadable JSON
-rather than automatically replaying them at potentially stale positions.
+JVM loses both documents. There is no authentication or persistence. Recovery
+preserves unsaved edits as downloadable JSON (PM) or Markdown (CM), rather than
+replaying them at potentially stale positions.
 
 ## Development
 
@@ -56,11 +63,16 @@ devenv shell -- clojure -M:dev:repl  # bare JVM nREPL
 
 ## Layout
 
-- `src/hpm/web.clj` — collaborative demo page, collab endpoints and server lifecycle
+- `src/hpm/web.clj` — landing/editor routes, independent demo state and server lifecycle
+- `src/hpm/markdown/` — text authority, ChangeSet application/mapping, Hyper CodeMirror
+  wrapper and safe Nextjournal Markdown Hiccup rendering
 - `src/hpm/editor.clj` — seamless `defc` wrapper; props are `endpoint` and `head` `{epoch version}`
 - `src/hpm/collab/authority.clj` — validated document, step log, idempotency and limits
-- `src/hpm/collab/cursors.clj` — ephemeral versioned cursor store, step mapping and expiry
-- `src/hpm/collab/http.clj` — `GET /collab/:id`, `GET|POST /collab/:id/steps` (snapshot, catch-up, submit)
+- `src/hpm/collab/cursors.clj` — shared ephemeral cursor lifecycle with pluggable PM/text mapping
+- `src/hpm/collab/http.clj` — shared bounded JSON transport, with default PM operations:
+  `GET /collab/demo`, `GET|POST /collab/demo/steps`. Markdown uses
+  `GET /collab/markdown/demo`, `GET|POST /collab/markdown/demo/updates`.
+  Each endpoint also accepts `POST .../cursors`.
 - `client/` — pinned npm dependencies, Vite library build, JS schema, session
   (`protocol.js`) and HTTP sync driver (`sync.js`) with Node tests. `npm run build` writes `resources/public/pm/` (gitignored). This is
   separate from the development-only Vite proxy in `browser-repl/`.
@@ -95,5 +107,29 @@ HTTP, one request at a time, retrying immutable requests by request-id. A
 10 s check, tab visibility and `online` events also pull, so a missed
 notification is repaired. Coalesced or dropped renders lose nothing.
 
-See `docs/integration-testing.md` for headed-browser evidence, `docs/collab-plan.md`
-for the design and `docs/unimplemented.md` for what is not built or verified.
+## Markdown preview and collaboration
+
+CodeMirror uses `@codemirror/collab`; the JVM applies its ChangeSet JSON using
+UTF-16 positions and LF newlines. Stale submissions catch up and rebase in the
+browser. Server versions count updates, not HTTP requests. An 80-case generated
+fixture suite compares JVM text application and position mapping against the
+pinned CodeMirror implementation. Regenerate it with:
+
+```sh
+node client/scripts/text-fixtures.mjs > test/hpm/markdown/changes-fixtures.json
+```
+
+`nextjournal/markdown` renders accepted text to Hiccup on the JVM. A separate Hyper
+region owns preview DOM; cursor updates do not reparse Markdown. Parsing is lazy
+and shared per accepted version, outside submission. The preview can lag local
+pending edits and stays at the last accepted state while offline. Raw HTML is
+shown as text; unsafe link/image schemes are refused. No browser Markdown parser
+or rich-text/source conversion is involved.
+
+Both browser sessions use `client/src/sync.js` and the latest-value cursor sender
+in `client/src/shared/`; model reconciliation and decorations remain editor-specific.
+The cursor store advances positions through accepted changes and maps outgoing
+selections back through pending local changes, just as on the PM side.
+
+See `docs/integration-testing.md` and `docs/combined-editor-testing.md` for browser
+evidence, and `docs/collab-plan.md` for the original design.
