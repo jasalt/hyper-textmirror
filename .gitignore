@@ -4,6 +4,8 @@
 .clj-kondo/
 .lsp/
 .nrepl-port
+/client/node_modules/
+/resources/public/pm/
 /browser-repl/node_modules/
 /browser-repl/js/
 /browser-repl/.test-out/
