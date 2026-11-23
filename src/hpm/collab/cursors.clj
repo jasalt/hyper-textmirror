@@ -47,8 +47,9 @@
                                       :user (str (or user "Anonymous"))
                                       :color (nth colors (mod (hash instance) (count colors)))
                                       :seen-at (clock)})]
-        (swap! state assoc-in [:peers instance] cursor)
-        {:status "accepted"}))))
+        (if cursor
+          (do (swap! state assoc-in [:peers instance] cursor) {:status "accepted"})
+          {:status "invalid"})))))
 
 (defn expire! [{:keys [document state clock ttl]}]
   (locking document
