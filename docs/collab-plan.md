@@ -1,8 +1,9 @@
 # Collaborative ProseMirror on Hyper: plan
 
-Status: authority and delivery state are implemented and tested on the JVM (`hpm.collab.authority`,
-`hpm.collab.delivery`). The Hyper wiring, the client bundle and everything after phase 1 are not
-built. Targets Hyper v0.3.0 (`e3ebe1a`), prosemirror-state 1.4.4,
+Status: native authority, delivery, Hyper actions, seamless editor and the Vite client
+bundle are implemented. Headed-browser checks cover two tabs, editing, undo and
+unrelated-render preservation; see `integration-testing.md` for evidence and remaining
+gaps. Persistence and presence are not built. Targets Hyper v0.3.0 (`e3ebe1a`), prosemirror-state 1.4.4,
 -view 1.43.0, -model 1.25.13, -transform 1.12.7, -collab 1.3.1.
 
 ## Principles
@@ -32,19 +33,20 @@ browser tab                                   JVM (Hyper)
 │ session: instance-id, in-flight request   │  pm-submit ─▶ authority/submit!     │ tab-cursor
 │                                           │  pm-ack    ─▶ delivery/ack!         │ [:pm doc-id]
 │ feed attr ◀── h/reactive [doc*, tab*] ◀───┼──────────── delivery/feed  ◀───────┘
-└───────────────────────────────────────────┘             authority (doc atom, lock, JS step apply)
+└───────────────────────────────────────────┘             authority (doc atom, lock, native step apply)
 ```
 
 ### One shared ProseMirror build
 
-A Vite build in `browser-repl/` produces two ESM files from a single `src/pm/schema.js`:
+A separate Vite library build in `client/` uses `client/src/schema.js`:
 
 - `resources/public/pm/editor.js` contains model, state, view, transform, collab, the schema
   and the client protocol (below). The component loads it with `{:require [["/pm/editor.js" :as pm]]}`.
   Everything comes from one bundle, so there is only one copy of `prosemirror-model` and its
   `instanceof` checks work.
-- `resources/authority/pm-authority.js` contains model, transform and the schema only, with no
-  DOM code. The JVM authority loads it.
+- The JVM uses `pm.schema.basic` and native steps from `prosemirror-clj`; it does not load
+  an authority JS bundle. Tests compare the client package pins and model-relevant schema
+  spec to the native library.
 
 `prosemirror-view/style/prosemirror.css` goes into `page-head`. Hyper copies head styles into the
 shadow root when the element connects.
