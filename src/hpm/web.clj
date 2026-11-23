@@ -4,7 +4,7 @@
             [hyper.core :as h]
             [hpm.editor :refer [pm-editor]]
             [hpm.collab.authority :as authority]
-            [hpm.collab.delivery :as delivery]))
+            [hpm.collab.http :as collab-http]))
 
 (defonce server* (atom nil))
 (defonce code-version* (atom 0))
@@ -15,29 +15,20 @@
    {:doc {:type "doc" :content [{:type "paragraph" :content [{:type "text" :text "Edit together. "}]}]}}))
 
 (defn home [_]
-  (let [tab* (h/tab-cursor [:pm "demo"] {})
-        counter* (h/tab-cursor :counter 0)]
+  (let [counter* (h/tab-cursor :counter 0)]
     [:main
      [:h1 "Collaborative ProseMirror"]
-     [:p "Open this page in another tab. Edits are validated by native Clojure and delivered over Hyper SSE."]
+     [:p "Open this page in another tab. Edits are validated by native Clojure; Hyper announces new versions and editors pull steps over HTTP."]
      [:button {:data-on:click (h/action (swap! counter* inc))} "Unrelated render"]
      [:span {:id "counter"} " Count: " @counter*]
      ;; Let Hyper generate a tab-scoped region ID. In v0.3.0 a shared
      ;; explicit ID also shares the document watch key across tabs.
-     (h/reactive [document* tab*]
+     ;; Only {epoch version} is rendered: coalesced renders lose nothing.
+     (h/reactive [document*]
                  [:section
-                  (pm-editor
-                   {:id "demo-editor"
-                    :feed (delivery/feed document* @tab*)
-                    :data-on:pm-hello (h/action
-                                       (reset! tab* (delivery/hello @tab* document* (:instance $detail))))
-                    :data-on:pm-resync (h/action
-                                        (reset! tab* (delivery/resync @tab* document* (:instance $detail))))
-                    :data-on:pm-submit (h/action
-                                        (let [[tab _out] (delivery/submit @tab* document* (assoc $detail :user "anonymous"))]
-                                          (reset! tab* tab)))
-                    :data-on:pm-ack (h/action
-                                     (reset! tab* (delivery/ack @tab* document* $detail)))})])]))
+                  (pm-editor {:id "demo-editor"
+                              :endpoint "/collab/demo"
+                              :head (authority/head document*)})])]))
 
 (def routes [["/" {:name :home :title "hyper-prosemirror" :get #'home}]])
 
@@ -61,7 +52,9 @@
     :app-state hyper-state*
     :watches [code-version*]
     :source-map? (= "true" (System/getenv "SOURCE_MAPS"))
-    :head #'page-head))
+    :head #'page-head
+    :middleware [#(collab-http/wrap-collab % {:document (fn [id] (when (= id "demo") document*))
+                                              :user (constantly "anonymous")})]))
 
 (defn stop! []
   (when-let [server @server*]

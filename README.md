@@ -56,18 +56,18 @@ devenv shell -- clojure -M:dev:repl  # bare JVM nREPL
 
 ## Layout
 
-- `src/hpm/web.clj` — collaborative demo page, Hyper actions and server lifecycle
-- `src/hpm/editor.clj` — seamless `defc` wrapper (props down, events up)
+- `src/hpm/web.clj` — collaborative demo page, collab endpoints and server lifecycle
+- `src/hpm/editor.clj` — seamless `defc` wrapper; props are `endpoint` and `head` `{epoch version}`
 - `src/hpm/collab/authority.clj` — validated document, step log, idempotency and limits
-- `src/hpm/collab/delivery.clj` — per-tab boot, ack, outcomes and replayable feed
-- `client/` — pinned npm dependencies, Vite library build, JS schema and protocol
-  tests. `npm run build` writes `resources/public/pm/` (gitignored). This is
+- `src/hpm/collab/http.clj` — `GET /collab/:id`, `GET|POST /collab/:id/steps` (snapshot, catch-up, submit)
+- `client/` — pinned npm dependencies, Vite library build, JS schema, session
+  (`protocol.js`) and HTTP sync driver (`sync.js`) with Node tests. `npm run build` writes `resources/public/pm/` (gitignored). This is
   separate from the development-only Vite proxy in `browser-repl/`.
 - `dev/hpm/dev.clj` — nREPL/app entry point and CSS watcher
 - `resources/public/app.css` — starter stylesheet
 - `browser-repl/` — Vite proxy and Squint tooling, including the inherited
   Squint #1065 compatibility patch
-- `test/` — authority/delivery tests and client/native version/schema parity checks
+- `test/` — authority/HTTP/page tests and client/native version/schema parity checks
 - `deps.edn`, `devenv.*` — pinned dependencies and development environment
 
 Run all build/test gates with `devenv tasks run hpm:test`, or separately:
@@ -82,5 +82,11 @@ For JS changes, rebuild the bundle (or run `cd client && npm run watch`) and
 reload the page. Hyper component hot swaps retain the editor session in memory.
 Do not put `data-on:input` or `data-on:keydown` handlers above the editor: its
 native typing events cross the shadow boundary.
+
+Sync model: Hyper re-renders only `{epoch version}` into the editor when the
+document changes. The editor pulls missing steps and posts its own over plain
+HTTP, one request at a time, retrying immutable requests by request-id. A
+10 s check, tab visibility and `online` events also pull, so a missed
+notification is repaired. Coalesced or dropped renders lose nothing.
 
 See `docs/integration-testing.md` for headed-browser evidence and remaining gaps.

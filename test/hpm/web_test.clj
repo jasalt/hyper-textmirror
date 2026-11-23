@@ -1,5 +1,6 @@
 (ns hpm.web-test
-  (:require [clojure.string :as str]
+  (:require [cheshire.core :as json]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [hpm.collab.authority :as a]
             [hpm.web :as web]
@@ -12,9 +13,12 @@
     (with-redefs [web/document* doc*]
       (let [{:keys [body-html actions]} (ht/test-page web/home)]
         (is (str/includes? body-html "endpoint=\"/collab/demo\""))
-        (is (str/includes? body-html (str "&quot;version&quot;:" (:version (a/head doc*)))))
-        (is (not (str/includes? body-html "steps")) "no steps or outcomes are rendered")
-        (is (not (str/includes? body-html "&quot;doc&quot;")) "no document is rendered")
+        (let [[_ attrs] (re-find #"<pm-editor([^>]*)>" body-html)
+              head (some-> (re-find #"head=\"([^\"]*)\"" attrs) second
+                           (str/replace "&quot;" "\"") (json/parse-string true))]
+          (is (= (a/head doc*) head) "only epoch and version are rendered")
+          (is (= #{"id" "endpoint" "head"} (set (map second (re-seq #"\s([a-z-]+)=" attrs))))
+              "no steps, outcomes or document attributes"))
         (is (= 1 (count actions)) "only the unrelated-render button registers an action")))))
 
 (deftest document-watch-survives-opening-and-closing-another-tab

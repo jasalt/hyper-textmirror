@@ -6,6 +6,8 @@ I inspected the editor wrapper, client protocol, authority, delivery layer, and 
 
 Correction (2026-11-23): when this review was written, `src/hpm/web.clj` had been accidentally replaced in the working tree with the old skeleton page. That change was a mistake and has been reverted. The committed `web.clj` wires the collaborative demo that the README describes: a `pm-editor` inside `h/reactive [document* tab*]`, with hello/submit/ack/resync actions. The review's analysis applies to that integration. Two-tab sync was verified in a headed browser on the committed code; see `integration-testing.md`.
 
+Status (2026-11-23): option 1 is implemented; see `integration-testing.md`.
+
 ## What is actually complicated today?
 
 The boundary in `src/hpm/editor.clj` is already small: mount, update, dispose.

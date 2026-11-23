@@ -78,6 +78,12 @@
     {:epoch (:epoch s) :schema-version (:schema-version s) :version (:version s)
      :doc @(:doc s) :log-base (:log-base s)}))
 
+(defn head
+  "Cheap change notification: epoch and version only. Rendering this instead of
+  steps or the document keeps coalesced/dropped renders harmless."
+  [d]
+  (let [s @d] {:epoch (:epoch s) :version (:version s)}))
+
 (defn steps-since
   "Steps from `version` to the head. `:gap` is :truncated if they were compacted
   away, or :future if `version` is beyond the head."

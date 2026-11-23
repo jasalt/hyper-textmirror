@@ -1,5 +1,33 @@
 # Native authority + Hyper + Vite integration
 
+## 2026-11-23: notify-and-pull (architecture review option 1)
+
+Replaced the replayable-feed protocol. `hpm.collab.delivery`, the tab-cursor
+delivery state and the `pm-hello`/`pm-submit`/`pm-ack`/`pm-resync` actions are
+gone. The page renders `<pm-editor endpoint="/collab/demo" head="{epoch,version}">`;
+`hpm.collab.http` serves the snapshot, `steps?since=` and the submit POST
+(JSON content type, same-origin `Origin`, 2 MiB body limit, user from server).
+`client/src/sync.js` serializes calls, backs off on failure and polls every 10 s.
+
+Gates: JVM 28 tests / 111 assertions; Node 18 tests (session + sync driver
+against a fake server: lost response retried idempotently, missed notification
+repaired by poll, backoff, serialization, concurrent rebase). Bundle 274 kB.
+
+Headed browser on :3020 (`hpm-integration` session, current tree):
+- Two tabs, real keyboard typing, alternating three rounds each way: every edit
+  appeared in the other tab within 1 s, zero pending, no Unrelated render clicks.
+- Two windows each dispatching 40 inserts at 20 ms concurrently: both reached
+  version 172 with identical document JSON, 80 of each character, zero pending.
+- Unrelated render while focused, with a local edit: same element and
+  EditorView, focus kept, edit saved.
+- Missed notification simulated by disabling `behind` in one window: the edit
+  was absent after 2 s and present after the 10 s poll.
+- Reload booted at the current version; later remote typing arrived. Server log:
+  no errors and no `action-not-found`.
+
+Earlier sections below describe the replaced feed protocol and are kept as
+history; their action/ack details no longer apply.
+
 Tested 2026-11-23 with a named `agent-browser --session hpm-integration --headed`
 browser, against a separate JVM on http://localhost:3020. The pre-existing
 :3010 development JVM was left alone: the sandbox denied nREPL connections to
@@ -74,7 +102,11 @@ commands. Diagnostics use `host.pmView` and `host.pmSession`.
   automatically replay positional edits onto a different document.
 - Session stash is page-memory only. A hard reload with unconfirmed edits can
   lose those edits. No persistence or unload protection is implemented.
-- Request and document limits exist in the authority, not HTTP body-level
-  limits. The demo is anonymous; do not expose it to untrusted users.
-- Delivery/feed consistency during concurrent compaction and outcome retention
-  under unresponsive clients still need hardening before production use.
+- The demo is anonymous with no authorization on `/collab/:id`; do not expose
+  it to untrusted users. Origin checking is not a substitute for auth/CSRF tokens.
+- The authority remembers the last 1000 request outcomes. A retry after its
+  outcome is evicted is still safe (accepted earlier → `stale`, then its own
+  steps are pulled and confirmed by client id), but this is untested.
+  Compaction policy is not wired up.
+- Every notified tab pulls after each change (N tabs → N GETs per batch).
+  Fine for a demo; batch or push steps for many viewers.

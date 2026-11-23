@@ -4,8 +4,12 @@ import {collab, getVersion, receiveTransaction, sendableSteps} from 'prosemirror
 import {history} from 'prosemirror-history';
 import {schema} from './schema.js';
 
-// DOM-independent protocol state. Network delivery/timeout scheduling is owned by
-// editor.js. All requests and feeds use the same kebab-case keys as the JVM.
+// DOM- and network-independent collaboration state for one editor instance.
+// Inputs: boot snapshots, pulled step ranges, submit outcomes and version
+// notifications. sync.js owns HTTP and timing. Keys match the JVM (kebab-case).
+//
+// Phases: loading (no document) -> ready; recovery (needs a fresh boot) ->
+// ready, or draft if unsent local work had to be set aside.
 export class Session {
   constructor({instance = crypto.randomUUID(), id = () => crypto.randomUUID(), plugins = []} = {}) {
     this.instance = instance;
@@ -13,74 +17,86 @@ export class Session {
     this.plugins = plugins;
     this.state = null;
     this.epoch = null;
-    this.inFlight = null;
-    this.outcomes = {};
+    this.inFlight = null;   // immutable request, resent unchanged until it has an outcome
+    this.known = 0;         // highest version the server is known to have
     this.phase = 'loading';
     this.draft = null;
-    this.needsResync = false;
+    this.needsBoot = true;
   }
   get version() { return this.state ? getVersion(this.state) : null; }
   get pending() { return this.state ? (sendableSteps(this.state)?.steps.length || 0) : 0; }
+  // Version to pull up to, or null when up to date.
+  get wanted() { return this.state && !this.needsBoot && this.known > this.version ? this.known : null; }
   apply(tr) { this.state = this.state.apply(tr); }
+
   recover(reason) {
     if (!this.draft && this.pending) {
       this.draft = {doc: this.state.doc.toJSON(), steps: sendableSteps(this.state).steps.map(s => s.toJSON()),
         version: this.version, epoch: this.epoch, reason};
     }
+    this.inFlight = null;
     this.phase = 'recovery';
-    this.needsResync = true;
+    this.needsBoot = true;
   }
-  receive(f) {
-    if (!f || f.instance !== this.instance) return;
-    if (f.boot && (!this.state || this.needsResync)) {
-      this.epoch = f.epoch;
-      this.state = EditorState.create({schema, doc: schema.nodeFromJSON(f.boot.doc),
-        plugins: [history(), ...this.plugins, collab({version: f.boot.version, clientID: this.instance})]});
+
+  // An atomic {epoch version doc} snapshot. Only used when a boot is needed.
+  boot({epoch, version, doc}) {
+    if (!this.needsBoot) return;
+    this.epoch = epoch;
+    this.state = EditorState.create({schema, doc: schema.nodeFromJSON(doc),
+      plugins: [history(), ...this.plugins, collab({version, clientID: this.instance})]});
+    this.inFlight = null;
+    this.known = version;
+    this.needsBoot = false;
+    this.phase = this.draft ? 'draft' : 'ready';
+  }
+
+  // A notification {epoch version}. Returns whether a pull (or boot) is needed.
+  behind({epoch, version}) {
+    if (!this.state || this.needsBoot) return true;
+    if (epoch !== this.epoch) { this.recover('epoch-changed'); return true; }
+    this.known = Math.max(this.known, version);
+    return this.wanted !== null;
+  }
+
+  // Steps pulled from the server: {epoch from to steps client-ids [gap]}.
+  // A range may start before our version (overlapping pulls); never after it.
+  receive(r) {
+    if (!this.state || this.needsBoot) return;
+    if (r.epoch !== this.epoch || r.gap) { this.recover(r.gap ? `gap-${r.gap}` : 'epoch-changed'); return; }
+    this.known = Math.max(this.known, r.to);
+    if (r.from > this.version) { this.recover('missing-prefix'); return; }
+    if (r.steps.length !== r.to - r.from || r['client-ids'].length !== r.steps.length) {
+      this.recover('malformed-steps'); return;
+    }
+    if (r.to <= this.version) return;
+    const offset = this.version - r.from;
+    try {
+      this.apply(receiveTransaction(this.state, r.steps.slice(offset).map(s => Step.fromJSON(schema, s)),
+        r['client-ids'].slice(offset)));
+    } catch (e) { this.recover(`apply-steps: ${e.message}`); }
+  }
+
+  // The response to the in-flight request. accepted/stale settle it: its steps
+  // (or the ones that made it stale) are then pulled like any other change.
+  outcome(out) {
+    if (!this.inFlight || out?.['request-id'] !== this.inFlight['request-id']) return;
+    if (out.status === 'accepted' || out.status === 'stale') {
       this.inFlight = null;
-      this.outcomes = {};
-      this.needsResync = false;
-      this.phase = this.draft ? 'draft' : 'ready';
-    }
-    if (!this.state) return;
-    if (f.epoch !== this.epoch || f.gap || f['epoch-changed']) {
-      this.recover('epoch-or-gap');
-      return;
-    }
-    if (this.needsResync) return;
-    if (f.from > this.version) { this.recover('missing-prefix'); return; }
-    if (f.to > this.version) {
-      const offset = this.version - f.from;
-      if (f.steps.length !== f.to - f.from || f['client-ids'].length !== f.steps.length) {
-        this.recover('malformed-feed'); return;
-      }
-      try {
-        this.apply(receiveTransaction(this.state, f.steps.slice(offset).map(s => Step.fromJSON(schema, s)),
-          f['client-ids'].slice(offset)));
-      } catch (e) { this.recover(`apply-feed: ${e.message}`); return; }
-    }
-    Object.assign(this.outcomes, f.outcomes);
-    if (this.inFlight) {
-      const out = this.outcomes[this.inFlight['request-id']];
-      if (out?.status === 'accepted' && this.version >= out.to) this.inFlight = null;
-      else if (out?.status === 'stale' && this.version >= out.current) this.inFlight = null;
-      else if (out && !['accepted', 'stale'].includes(out.status)) this.recover(out.status);
-    }
+      this.known = Math.max(this.known, out.current ?? 0, out.to ?? 0);
+    } else this.recover(out.status);
   }
+
+  // The request to send: the in-flight one again, or a new one once the session
+  // has caught up with everything the server is known to have.
   request() {
-    if (!this.state || this.phase !== 'ready') return null;
+    if (!this.state || this.phase !== 'ready' || this.needsBoot) return null;
     if (this.inFlight) return this.inFlight;
+    if (this.wanted !== null) return null;
     const send = sendableSteps(this.state);
     if (!send) return null;
     this.inFlight = {instance: this.instance, epoch: this.epoch, version: send.version,
       'request-id': this.id(), steps: send.steps.map(s => s.toJSON())};
     return this.inFlight;
-  }
-  ack() {
-    const ids = Object.keys(this.outcomes).filter(id => {
-      const o = this.outcomes[id];
-      return o.status === 'accepted' ? this.version >= o.to
-        : o.status === 'stale' ? this.version >= o.current : true;
-    });
-    return {instance: this.instance, epoch: this.epoch, version: this.version, 'outcome-ids': ids};
   }
 }
