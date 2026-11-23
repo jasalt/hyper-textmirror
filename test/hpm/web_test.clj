@@ -8,10 +8,21 @@
             [hyper.subview :as subview]
             [hyper.test :as ht]))
 
+(deftest landing-and-markdown-views
+  (let [home (:body-html (ht/test-page web/home))
+        markdown (:body-html (ht/test-page web/markdown-page))]
+    (is (str/includes? home "href=\"/prosemirror\""))
+    (is (str/includes? home "href=\"/markdown\""))
+    (is (not (str/includes? home "<pm-editor")))
+    (is (str/includes? markdown "<markdown-editor"))
+    (is (str/includes? markdown "endpoint=\"/collab/markdown/demo\""))
+    (is (str/includes? markdown "<strong>together</strong>"))
+    (is (str/includes? markdown "Accepted version 0"))))
+
 (deftest editor-props-are-only-a-version-notification
   (let [doc* (atom @web/document*)]
     (with-redefs [web/document* doc*]
-      (let [{:keys [body-html actions]} (ht/test-page web/home)]
+      (let [{:keys [body-html actions]} (ht/test-page web/prosemirror-page)]
         (is (str/includes? body-html "endpoint=\"/collab/demo\""))
         (let [[_ attrs] (re-find #"<pm-editor([^>]*)>" body-html)
               head (some-> (re-find #"head=\"([^\"]*)\"" attrs) second
@@ -28,7 +39,7 @@
         render! (fn [tab]
                   (let [req {:hyper/app-state app* :hyper/tab-id tab :hyper/session-id "test"}]
                     (with-bindings (context/render-bindings req app*)
-                      (web/home req)
+                      (web/prosemirror-page req)
                       (context/flush-overlay! app*))
                     (subview/setup-new-watches! app* tab nil
                                                 (fn [_] (swap! notified* conj tab)))))]

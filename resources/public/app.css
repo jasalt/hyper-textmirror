@@ -15,7 +15,17 @@ main {
   padding: 0 1.5rem;
 }
 
-pm-editor { margin-top: 1.5rem; }
+pm-editor, markdown-editor { display: block; margin-top: 1.5rem; }
+.markdown-page { max-width: 90rem; }
+.markdown-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; }
+.markdown-workspace > * { min-width: 0; }
+.markdown-preview { overflow-wrap: anywhere; }
+.markdown-preview pre { overflow: auto; padding: 1rem; background: #e7eef2; }
+.markdown-preview img { max-width: 100%; }
+.markdown-preview table { border-collapse: collapse; }
+.markdown-preview td, .markdown-preview th { border: 1px solid #a7bac4; padding: .4rem; }
+.preview-version { font-size: .9rem; color: #465f6b; }
+@media (max-width: 800px) { .markdown-workspace { grid-template-columns: minmax(0, 1fr); } }
 .ProseMirror {
   min-height: 15rem;
   padding: 1rem 1.5rem;
