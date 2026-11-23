@@ -50,9 +50,18 @@
     (testing "wrong instance or epoch is ignored"
       (is (= tab (ack tab {:version 2 :instance "other"})))
       (is (= tab (ack tab {:version 2 :epoch "other"}))))
-    (testing "boot clears once acked past it"
+    (testing "boot stays pinned until the first valid ack, then clears"
+      (is (some? (:boot tab)))
       (is (nil? (:boot (ack tab {:version 2}))))
-      (is (some? (:boot (ack tab {:version 0})))))))
+      (is (nil? (:boot (ack tab {:version 0})))
+          "hello sets ack to the boot version, so acking it clears the boot"))
+    (testing "a boot taken at version 2: acks below it are ignored, at or past it clear it"
+      (let [t (d/hello {} doc "i2")
+            ack2 (fn [v] (d/ack t doc {:instance "i2" :epoch epoch :version v :outcome-ids []}))]
+        (typed doc 8 "c")
+        (is (= t (ack2 1)) "below the pinned boot version: ignored, boot stays")
+        (is (nil? (:boot (ack2 2))))
+        (is (nil? (:boot (ack2 3))))))))
 
 (deftest submit-stores-outcome-until-acknowledged
   (let [doc (at/fresh) tab (d/hello {} doc "i1")
