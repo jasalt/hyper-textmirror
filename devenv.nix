@@ -28,7 +28,7 @@
 
   # nREPL and the application share a JVM for live inspection and reloads.
   processes.nrepl = {
-    exec = "PORT=${toString config.processes.nrepl.ports.http.value} SOURCE_MAPS=true DISPLAY=:2 exec clojure -M:dev:flowstorm:repl:serve";
+    exec = "cd client && npm ci --no-audit --no-fund && npm run build && cd .. && PORT=${toString config.processes.nrepl.ports.http.value} SOURCE_MAPS=true DISPLAY=:2 exec clojure -M:dev:flowstorm:repl:serve";
     ports.http.allocate = 3010;
     ports.nrepl.allocate = 7890; # fixed in deps.edn
     ready.http.get = { port = config.processes.nrepl.ports.http.value; path = "/"; };
@@ -43,7 +43,7 @@
   };
 
   tasks."hpm:test" = {
-    exec = "clojure -X:test";
+    exec = "cd client && npm ci --no-audit --no-fund && npm test && npm run build && cd .. && clojure -X:test";
     before = [ "devenv:enterTest" ];
   };
 

@@ -62,10 +62,11 @@ export function mount(root, host, emit, initialFeed) {
         clearTimeout(ackTimer);
         ackTimer = setTimeout(() => {
           if (!active) return;
-          emit('pm-ack', session.ack());
-          // The server retains outcomes until this ack arrives. They can be
-          // acknowledged again if another feed arrives first.
-          session.outcomes = {};
+          const ack = session.ack();
+          emit('pm-ack', ack);
+          // Keep outcomes whose steps have not arrived yet. The server will
+          // resend handled outcomes too if this acknowledgement is lost.
+          for (const id of ack['outcome-ids']) delete session.outcomes[id];
         }, 100);
       }
     }
