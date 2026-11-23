@@ -1,0 +1,15 @@
+.devenv/
+.direnv/
+.cpcache/
+.clj-kondo/
+.lsp/
+.nrepl-port
+/browser-repl/node_modules/
+/browser-repl/js/
+/browser-repl/.test-out/
+/data/
+/tmp/
+*.log
+.#*
+\#*#
+*~
