@@ -172,7 +172,7 @@ are the original plan and still mention delivery acks and feeds, which no longer
    or choose the Node sidecar. (b) Check that a typed action on a `defc` inside a fast-updating
    `h/reactive` region is not dropped as `action-not-found` when renders are evicted. (c) Check
    that one bundle loaded through `:require` works under Squint.
-   *Exit:* engine chosen, and both risks confirmed or worked around.
+   *Exit:* engine chosen, and both risks confirmed or worked around. the two test gaps
 1. **Authority** (JVM tests): two submits at the same base give exactly one `accepted` and one
    `stale`; one bad step rejects the batch and leaves the version unchanged; a retry with the
    same id after the document moved on returns the original `accepted`; the same id with a
