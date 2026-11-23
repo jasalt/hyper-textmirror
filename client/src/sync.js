@@ -10,7 +10,7 @@ export const POLL_MS = 10000;
 const RETRY_MS = 500;
 const MAX_RETRY_MS = 15000;
 
-export function createSync({session, endpoint, fetch: doFetch = (...a) => globalThis.fetch(...a),
+export function createSync({session, endpoint, changesPath = 'steps', fetch: doFetch = (...a) => globalThis.fetch(...a),
   setTimeout: later = (...a) => globalThis.setTimeout(...a),
   clearTimeout: cancel = (...a) => globalThis.clearTimeout(...a),
   onChange = () => {}, onError = () => {}}) {
@@ -22,7 +22,7 @@ export function createSync({session, endpoint, fetch: doFetch = (...a) => global
     return res.json();
   }
 
-  const pull = async () => session.receive(await call(`${endpoint}/steps?since=${session.version}`));
+  const pull = async () => session.receive(await call(`${endpoint}/${changesPath}?since=${session.version}`));
 
   // One unit of work; false when there is nothing to do.
   async function step() {
@@ -30,7 +30,7 @@ export function createSync({session, endpoint, fetch: doFetch = (...a) => global
     if (session.wanted !== null) { await pull(); return true; }
     const r = session.request();
     if (r) {
-      session.outcome(await call(`${endpoint}/steps`, {method: 'POST',
+      session.outcome(await call(`${endpoint}/${changesPath}`, {method: 'POST',
         headers: {'Content-Type': 'application/json'}, body: JSON.stringify(r)}));
       return true;
     }

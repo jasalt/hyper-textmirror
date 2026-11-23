@@ -15,22 +15,23 @@
         (assoc cursor :version version :anchor (pos (:anchor cursor)) :head (pos (:head cursor)))))))
 
 (defn create-store
-  [document & [{:keys [clock ttl] :or {clock #(System/currentTimeMillis) ttl 30000}}]]
+  [document & [{:keys [clock ttl advance-cursor] :or {clock #(System/currentTimeMillis) ttl 30000
+                                                   advance-cursor advance}}]]
   (let [state (atom (assoc (a/head document) :peers {}))
         key (Object.)
-        store {:document document :state state :clock clock :ttl ttl :key key}]
+        store {:document document :state state :clock clock :ttl ttl :key key :advance advance-cursor}]
     (add-watch document key
                (fn [_ _ old new]
                  (when (not= (select-keys old [:epoch :version]) (select-keys new [:epoch :version]))
                    (swap! state
                           (fn [s]
                             (assoc (a/head document) :peers
-                                   (into {} (keep (fn [[id p]] (when-let [p (advance document p)] [id p]))
+                                   (into {} (keep (fn [[id p]] (when-let [p (advance-cursor document p)] [id p]))
                                          (:peers s)))))))))
     store))
 
 (defn update!
-  [{:keys [document state clock] :as store} user {:keys [instance epoch version anchor head hidden]}]
+  [{:keys [document state clock advance] :as store} user {:keys [instance epoch version anchor head hidden]}]
   (locking document
     (cond
       (not (and (string? instance) (<= 1 (count instance) 100))) {:status "invalid"}
