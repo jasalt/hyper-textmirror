@@ -1,10 +1,12 @@
 # Collaborative ProseMirror on Hyper: plan
 
-Status: native authority, delivery, Hyper actions, seamless editor and the Vite client
-bundle are implemented. Headed-browser checks cover two tabs, editing, undo and
-unrelated-render preservation; see `integration-testing.md` for evidence and remaining
-gaps. Persistence and presence are not built. Targets Hyper v0.3.0 (`e3ebe1a`), prosemirror-state 1.4.4,
--view 1.43.0, -model 1.25.13, -transform 1.12.7, -collab 1.3.1.
+Status: native authority, notify-and-pull sync over `/collab` HTTP endpoints, seamless
+editor and the Vite client bundle are implemented (architecture review option 1, commit
+`ab0fd3d`; it replaced the earlier replayable-feed/ack protocol). Headed-browser checks
+cover two tabs, concurrent edits, missed notifications, unrelated renders and reload; see
+`integration-testing.md`. What is not built is listed in `unimplemented.md`. Targets Hyper
+v0.3.0 (`e3ebe1a`), prosemirror-state 1.4.4, -view 1.43.0, -model 1.25.13, -transform 1.12.7,
+-collab 1.3.1.
 
 ## Principles
 
@@ -14,26 +16,31 @@ gaps. Persistence and presence are not built. Targets Hyper v0.3.0 (`e3ebe1a`), 
 
   | State | Owner | Lives in |
   |---|---|---|
-  | Document, version, step log, request outcomes | Document authority | per-document atom (`hpm.collab`) |
-  | Applied version and pending outcomes for each editor instance | Delivery | `h/tab-cursor [:pm doc-id]` |
-  | EditorState, unconfirmed steps, selection, undo history | Browser | `pm-editor` component |
-  | Remote selections | Presence | per-document atom, separate (phase 7) |
+  | Document, version, step log, request outcomes | Document authority | per-document atom (`hpm.collab.authority`) |
+  | EditorState, confirmed version, unconfirmed steps, in-flight request, selection, undo | Browser | `pm-editor` session (`client/src/protocol.js`) |
+  | Remote selections | Presence | separate atom, not built (`261123_cursor-sync-draft.md`) |
 
-- **Attributes carry replayable state, not messages.** Each render describes everything the
-  client still needs. Renders that get coalesced or dropped lose nothing.
-- **Actions are requests, and outcomes are state.** Results go back through tab state, keyed by
-  request id. The client never treats "the version changed" as "my request finished."
+  Hyper tab state holds nothing for collaboration.
+- **Hyper announces, HTTP delivers.** Renders carry only `{epoch version}`. A notification that
+  is coalesced, dropped or stale costs nothing: the client compares it with its own version and
+  pulls what it is missing. Steps and outcomes never pass through rendering or Hyper actions.
+- **Requests are immutable and idempotent.** A batch keeps its `request-id` until it has an
+  outcome; the authority returns the stored outcome for a retry. The client never treats "the
+  version changed" as "my request finished": it waits for the outcome, then for its steps.
+- **Missed notifications self-heal.** The client also pulls on a 10 s timer, when the tab becomes
+  visible and on `online`.
 
 ## Architecture
 
 ```
-browser tab                                   JVM (Hyper)
-┌─────────────── pm-editor (defc, seamless) ┐
-│ EditorView + collab plugin                │  pm-hello  ─▶ delivery/hello!      ─┐
-│ session: instance-id, in-flight request   │  pm-submit ─▶ authority/submit!     │ tab-cursor
-│                                           │  pm-ack    ─▶ delivery/ack!         │ [:pm doc-id]
-│ feed attr ◀── h/reactive [doc*, tab*] ◀───┼──────────── delivery/feed  ◀───────┘
-└───────────────────────────────────────────┘             authority (doc atom, lock, native step apply)
+browser tab                                        JVM (Hyper + Ring)
+┌──────────── pm-editor (defc, seamless) ──────┐
+│ head attr {epoch version} ◀── h/reactive [document*] ◀── authority/head
+│                                              │
+│ sync.js (one call at a time, backoff, poll)  │  GET  /collab/:id               ─▶ authority/snapshot
+│ Session + EditorView + collab plugin         │  GET  /collab/:id/steps?since=v ─▶ authority/steps-since
+│                                              │  POST /collab/:id/steps         ─▶ authority/submit!
+└──────────────────────────────────────────────┘     (hpm.collab.http, Hyper :middleware)
 ```
 
 ### One shared ProseMirror build
@@ -93,88 +100,72 @@ Implementation notes that differ from the sketch above:
 - Rejections other than `stale` and `wrong-epoch` are remembered for idempotent retries too.
 - `max-steps`, `max-doc-size` and the request-table bound are options with defaults.
 
-### Delivery (`hpm.collab.delivery`)
+### HTTP endpoints (`hpm.collab.http`)
 
-Tab state at `(h/tab-cursor [:pm doc-id])`:
+`wrap-collab` is installed through Hyper's `:middleware`, with
+`{:document (fn [id] doc-atom-or-nil) :user (fn [req] user)}`. Every response is JSON with
+`Cache-Control: no-store` and is read from one authority state, so it is atomic.
 
-```clojure
-{:instance "uuid"   ; the editor instance this tab state belongs to
- :epoch    "uuid"
- :ack      40       ; version the instance reported applied
- :boot     {:version 38 :doc {...}}   ; pinned snapshot, cleared once acked past
- :outcomes {"req-id" {...}}}          ; kept until acknowledged
-```
+| Request | Response |
+|---|---|
+| `GET /collab/:id` | `{epoch schema-version version doc log-base}` |
+| `GET /collab/:id/steps?since=v` | `{epoch from to steps client-ids}`, plus `gap: "future"\|"truncated"` |
+| `POST /collab/:id/steps` | the authority outcome for `{request-id instance epoch version steps}` |
 
-Actions are tab-scoped and serialized by Hyper:
+Refused: unknown document 404, other methods 405, non-integer `since` 400, a POST whose
+`Origin` differs from `Host` 403, non-JSON content type 415, a body that is not a JSON object
+400, a body over 2 MiB 413. The user is taken from `:user`, never from the body. The demo
+uses `"anonymous"` and has no authorization.
 
-- `hello! {instance}` sets `{:instance i :epoch e :ack v :boot {:version v :doc doc}}` with `v`
-  as the current version. Pinning the snapshot is what lets a freshly mounted editor start from
-  a fixed point while the document keeps moving.
-- `submit! {...}` calls the authority and stores the outcome under `:outcomes` for that instance.
-  A request from any other instance gets only a stored rejection.
-- `ack! {instance epoch version outcome-ids}` only applies when the instance and epoch match and
-  `ack ≤ version ≤ current version`. It removes the acknowledged outcomes and clears `:boot`
-  once `version ≥ boot.version`.
-- `resync! {instance}` works like `hello!`. The client uses it for gaps, epoch changes and log
-  truncation.
-
-The feed is a pure function `(feed doc tab) → map`, rendered as **one attribute** inside
-`(h/reactive [doc* tab*] ...)`. Edits to a document then re-render only that editor's region,
-and only in tabs that have the document open.
+### Page (`hpm.web`)
 
 ```clojure
-{:epoch e :instance i
- :boot {:version 38 :doc {...}}      ; present only before ack ≥ boot.version
- :from 40 :to 47                     ; from = ack (or boot version)
- :steps [...] :client-ids [...]      ; count = to − from
- :outcomes {"req-id" {...}}
- :gap true}                          ; from < log-base: steps unavailable → client must resync
+(h/reactive [document*]
+  [:section (pm-editor {:id "demo-editor" :endpoint "/collab/demo"
+                        :head (authority/head document*)})])
 ```
 
-### Client (`pm-editor`, seamless `defc` plus `pm/editor.js`)
+Do not set an explicit `:id` on the reactive region: in Hyper v0.3.0 the watch key omits the tab
+id, so a shared region id lets each new tab replace the older tab's document watch.
 
-The protocol logic lives in plain JS in the bundle, as pure functions with Node tests. The
-`defc` only connects DOM, events and lifecycle. The scanner (`hp.scanner`) is the template: a
-mount closure, an `active` flag, and phase events as data.
+### Client (`pm-editor`, `client/src/{protocol,sync,editor}.js`)
 
-- **mount**: reuse a stashed session (see hot reload) or make a new `instance = crypto.randomUUID()`.
-  Use the instance as the collab `clientID`, then emit `pm-hello`. The editor stays read-only
-  until it has a boot.
-- **update(feed)**: ignore the feed if `feed.instance ≠ instance`, since it is a render from
-  before hello. Then:
-  1. No state yet and a boot is present: create `EditorState` from the boot with
-     `collab({version})`.
-  2. Epoch mismatch or `gap`: go to **recovery**.
-  3. Take the part of `steps` from the local version up to `to`, skipping the prefix already
-     applied. Apply it with `receiveTransaction`. If `from > local version`, go to recovery.
-  4. Settle outcomes (below), then send a debounced `pm-ack` (about 150 ms) with the version
-     that was actually applied and the ids of the outcomes that were handled.
-  5. Try to send.
-- **send**: allow one request in flight. Take `sendableSteps`, freeze it as
-  `{request-id, version, steps JSON}` and emit `pm-submit`. If there's no outcome before a
-  timeout (Hyper only logs failed actions), resend the *same* request. A rebased batch always
-  gets a new id.
-- **Outcomes**:
-  - `accepted`: the request is done once the local version reaches `to`. The steps arrive in
-    the feed and `receiveTransaction` confirms them.
-  - `stale`: done. Send again with a new id once the local version reaches `current`.
-  - `invalid`, `forbidden`, `conflict` or `wrong-epoch`: stop sending, emit
-    `pm-phase {phase "error" code}` and go to recovery.
-- **Recovery**: keep the unconfirmed steps, emit `pm-resync`, and rebuild from the new boot.
-  Then try to apply the kept steps to the new doc (`step.apply`). Anything that fails is kept as
-  a JSON draft and reported through `pm-phase {phase "recovery" ...}`. Nothing is ever dropped
-  silently.
-- **Hot reload / unmount**: on unmount, stash the
-  `{instance, EditorState, in-flight}` in `window.hyper.pmSessions[hostId]`, which survives a
-  bundle swap. Remount picks it up without a new hello, keeping undo history and pending edits.
-  On real removal with unconfirmed steps, emit `pm-phase {phase "unsaved"}` before destroying.
+The `defc` only passes `endpoint` and `head` to `pm/mount` and forwards `update(head)`.
+
+- **Session** (`protocol.js`, DOM- and network-free, Node tests):
+  - `boot({epoch version doc})` creates `EditorState` with `collab({version, clientID: instance})`.
+  - `behind(head)` records the server version; an epoch change goes to recovery.
+  - `receive(range)` applies pulled steps with `receiveTransaction`, skipping a prefix already
+    applied. A range that starts past the local version, is malformed, has a gap or another
+    epoch goes to recovery.
+  - `request()` returns the in-flight request again, or freezes a new one from
+    `sendableSteps` once the session has caught up with the known server version.
+  - `outcome(out)` settles only the in-flight request: `accepted`/`stale` clear it (its steps,
+    or the ones that made it stale, are then pulled); anything else goes to recovery.
+- **Sync driver** (`sync.js`): loops boot → pull → submit → (poll probe) one HTTP call at a
+  time. Network or HTTP errors back off from 0.5 s to 15 s and resend the same request.
+  After the loop goes idle it schedules a 10 s probe pull.
+- **Editor** (`editor.js`): creates the `EditorView` once, kicks the driver on local doc
+  changes, re-renders status and editability, adds `visibilitychange`/`online` checks.
+  Diagnostics: `host.pmView`, `host.pmSession`.
+- **Recovery**: the editor becomes read-only. Unconfirmed steps and the local document are
+  kept as a JSON draft with a download button; the session reboots from a fresh snapshot.
+  Kept steps are **not** replayed onto the new document.
+- **Remount**: on unmount the session is kept in a module-level `Map` keyed by host id and
+  endpoint, and reused on remount, keeping undo history and pending edits across morphs.
 - **Events**: editor `input`/`keydown` events come out of the shadow root as host events. The
-  host must not have `data-on:input`/`data-on:keydown` handlers above the editor. Document this.
+  host must not have `data-on:input`/`data-on:keydown` handlers above the editor.
 
 ## Phases
 
 Each phase starts with red tests that are committed first (AGENTS.md TDD rules). The exit
 criteria must pass before the next phase starts.
+
+Status: phases 0–3 are done; 4 and 5 are partly done under the notify-and-pull design (Node
+tests cover lost responses, missed notifications, coalesced and overlapping pulls; browser
+reconnect and hot-swap checks are not done). 6 and 7 are not started. The phase texts below
+are the original plan and still mention delivery acks and feeds, which no longer exist;
+`unimplemented.md` tracks what remains.
 
 0. **Spikes.** (a) Run `pm-authority.js` in GraalJS on the devenv JDK and time a 50-step batch,
    or choose the Node sidecar. (b) Check that a typed action on a `defc` inside a fast-updating

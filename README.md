@@ -89,4 +89,5 @@ HTTP, one request at a time, retrying immutable requests by request-id. A
 10 s check, tab visibility and `online` events also pull, so a missed
 notification is repaired. Coalesced or dropped renders lose nothing.
 
-See `docs/integration-testing.md` for headed-browser evidence and remaining gaps.
+See `docs/integration-testing.md` for headed-browser evidence, `docs/collab-plan.md`
+for the design and `docs/unimplemented.md` for what is not built or verified.

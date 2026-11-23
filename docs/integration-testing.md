@@ -95,6 +95,9 @@ commands. Diagnostics use `host.pmView` and `host.pmSession`.
 
 ## Not yet verified / limitations
 
+The current, maintained list is `unimplemented.md`. The notes below are from the
+earlier runs.
+
 - True simultaneous browser typing (the protocol's competing-edit rebase is
   covered by Node tests), IME composition, network disconnect/reconnect,
   hot-swapping while requests are in flight, and draft download in the browser.
