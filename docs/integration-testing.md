@@ -6,6 +6,29 @@ browser, against a separate JVM on http://localhost:3020. The pre-existing
 :7890, and that process predates the native library dependency. Restart the
 normal development processes to run the updated page on :3010/:3011.
 
+## Correction: cross-tab watch collision
+
+The initial cross-tab check was insufficient: interacting with the older tab
+could trigger a full render and mask a missing document watch. A user reported
+that new-tab edits only appeared in older tabs after clicking Unrelated render.
+Hyper v0.3.0 keys subview watches by region ID and dependency identity, omitting
+the tab ID. Our explicit `document-region` ID therefore let each new tab replace
+the preceding tab's shared-document watch.
+
+Removed that explicit ID so Hyper generates a stable tab-scoped region ID.
+A regression test renders two real home pages, installs their watches, checks
+both receive document notifications, then tears down the newer tab and checks
+the older tab still receives notifications. It failed all three assertions
+before the fix; the JVM suite now passes 30 tests / 113 assertions.
+
+Headed-browser recheck on :3021: new-tab typing appeared in the untouched older
+tab at version 14; reverse-direction edits appeared at version 29. Opened a
+third tab, typed, closed it, then typed in the second tab: the oldest tab reached
+version 47 with all edits and zero pending steps. Both older tabs kept Count: 0
+throughout; no Unrelated render clicks were used. The existing headed
+`hpm-integration` session was reused because launching another headed browser
+failed in the Wayland environment.
+
 ## Automated gates
 
 - JVM: 29 tests, 110 assertions, no failures/errors (authority, delivery,

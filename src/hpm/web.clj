@@ -22,8 +22,10 @@
      [:p "Open this page in another tab. Edits are validated by native Clojure and delivered over Hyper SSE."]
      [:button {:data-on:click (h/action (swap! counter* inc))} "Unrelated render"]
      [:span {:id "counter"} " Count: " @counter*]
+     ;; Let Hyper generate a tab-scoped region ID. In v0.3.0 a shared
+     ;; explicit ID also shares the document watch key across tabs.
      (h/reactive [document* tab*]
-                 [:section {:id "document-region"}
+                 [:section
                   (pm-editor
                    {:id "demo-editor"
                     :feed (delivery/feed document* @tab*)
