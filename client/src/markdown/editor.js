@@ -1,4 +1,4 @@
-import {EditorState} from '@codemirror/state';
+import {EditorState, Compartment} from '@codemirror/state';
 import {EditorView, keymap, lineNumbers, drawSelection} from '@codemirror/view';
 import {history, historyKeymap, defaultKeymap, indentWithTab} from '@codemirror/commands';
 import {markdown} from '@codemirror/lang-markdown';
@@ -7,6 +7,7 @@ import {createSync} from '../sync.js';
 import {cursorField, remoteCursorEffect, remotePositions, createCursorSender} from './cursors.js';
 
 const sessions = new Map();
+const editability = new Compartment();
 const theme = EditorView.theme({
   '&': {minHeight: '18rem', backgroundColor: 'white', border: '1px solid #a7bac4'},
   '.cm-content': {padding: '1rem', fontFamily: 'monospace'},
@@ -17,7 +18,8 @@ const theme = EditorView.theme({
 });
 function newSession() {
   return new Session({extensions: [history(), keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-    markdown(), lineNumbers(), drawSelection(), EditorView.lineWrapping, cursorField, theme]});
+    markdown(), lineNumbers(), drawSelection(), EditorView.lineWrapping, cursorField, theme,
+    editability.of([EditorState.readOnly.of(false), EditorView.editable.of(true)])]});
 }
 export function mount(root, host, endpoint, head, cursors) {
   const key = `${host.id}|${endpoint}`, session = sessions.get(key) || newSession();
@@ -49,7 +51,10 @@ export function mount(root, host, endpoint, head, cursors) {
         host.cmView = view;
       } else if (view.state !== session.state) view.setState(session.state);
       view.contentDOM.setAttribute('aria-label', 'Collaborative Markdown');
-      view.contentDOM.contentEditable = session.phase === 'ready' ? 'true' : 'false';
+      const readOnly = session.phase !== 'ready';
+      if (view.state.readOnly !== readOnly) session.apply(session.state.update({
+        effects: editability.reconfigure([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
+      }));
     }
     status.textContent = session.phase === 'ready'
       ? `Version ${session.version} · ${session.pending ? 'Saving…' : 'Saved'}${offline ? ' · offline, retrying' : ''} · Preview shows accepted server text`

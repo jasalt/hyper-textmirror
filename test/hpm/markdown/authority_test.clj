@@ -19,6 +19,13 @@
   (doseq [changes [[-1] [[0 "a\nb"]] ["x"] [3] [[1.5]]]]
     (is (thrown? Exception (c/apply-changes "abc😀" changes)))))
 
+(deftest differential-changeset-fixtures
+  (doseq [{:keys [text changes result positions]} (json/parse-string (slurp "test/hpm/markdown/changes-fixtures.json") true)]
+    (is (= result (c/apply-changes text changes)))
+    (doseq [[position before after] positions]
+      (is (= before (c/map-pos changes position -1)))
+      (is (= after (c/map-pos changes position 1))))))
+
 (deftest authoritative-batches-retries-and-gaps
   (let [d (a/new-document {:text "abc"}) r (request d [1 [0 "X"] 2]) out (a/submit! d r)]
     (is (= "accepted" (:status out)))
