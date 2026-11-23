@@ -1,5 +1,18 @@
 # Native authority + Hyper + Vite integration
 
+## 2026-11-23: remote cursors
+
+- JVM: 31 tests / 133 assertions; Node: 23 tests. Vite build succeeds (278 kB).
+- Reused the headed `hpm-integration` browser on :3020. Real typing in a second
+  tab produced one caret and an `Anonymous` label in the first. Selecting
+  positions 2–6 highlighted exactly `urso` in `CursorEdit together.`.
+- Two separate windows: selected `Curs` remotely, then inserted `AAA` before
+  it in the receiver. The highlight remained on `Curs`, with server positions
+  advanced from 3–7 to 6–10 at version 8.
+- Closing the remote window removed its caret within the next check (1 s).
+- Screenshot inspected: colored caret, label and translucent inline selection
+  were visible in the shadow-root editor. IME remains unverified.
+
 ## 2026-11-23: notify-and-pull (architecture review option 1)
 
 Replaced the replayable-feed protocol. `hpm.collab.delivery`, the tab-cursor

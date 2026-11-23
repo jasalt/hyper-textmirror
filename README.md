@@ -59,6 +59,7 @@ devenv shell -- clojure -M:dev:repl  # bare JVM nREPL
 - `src/hpm/web.clj` — collaborative demo page, collab endpoints and server lifecycle
 - `src/hpm/editor.clj` — seamless `defc` wrapper; props are `endpoint` and `head` `{epoch version}`
 - `src/hpm/collab/authority.clj` — validated document, step log, idempotency and limits
+- `src/hpm/collab/cursors.clj` — ephemeral versioned cursor store, step mapping and expiry
 - `src/hpm/collab/http.clj` — `GET /collab/:id`, `GET|POST /collab/:id/steps` (snapshot, catch-up, submit)
 - `client/` — pinned npm dependencies, Vite library build, JS schema, session
   (`protocol.js`) and HTTP sync driver (`sync.js`) with Node tests. `npm run build` writes `resources/public/pm/` (gitignored). This is
@@ -83,7 +84,12 @@ reload the page. Hyper component hot swaps retain the editor session in memory.
 Do not put `data-on:input` or `data-on:keydown` handlers above the editor: its
 native typing events cross the shadow boundary.
 
-Sync model: Hyper re-renders only `{epoch version}` into the editor when the
+Other focused tabs show a colored caret and selection highlight with an anonymous
+label. Cursor updates are throttled to 80 ms, travel separately over HTTP, and
+are rendered through a replaceable Hyper `cursors` prop. They expire after 30 s
+without a heartbeat (swept every 5 s).
+
+Sync model: Hyper re-renders `{epoch version}` into the editor when the
 document changes. The editor pulls missing steps and posts its own over plain
 HTTP, one request at a time, retrying immutable requests by request-id. A
 10 s check, tab visibility and `online` events also pull, so a missed

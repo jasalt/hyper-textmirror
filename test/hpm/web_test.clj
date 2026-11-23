@@ -17,8 +17,8 @@
               head (some-> (re-find #"head=\"([^\"]*)\"" attrs) second
                            (str/replace "&quot;" "\"") (json/parse-string true))]
           (is (= (a/head doc*) head) "only epoch and version are rendered")
-          (is (= #{"id" "endpoint" "head"} (set (map second (re-seq #"\s([a-z-]+)=" attrs))))
-              "no steps, outcomes or document attributes"))
+          (is (= #{"id" "endpoint" "head" "cursors"} (set (map second (re-seq #"\s([a-z-]+)=" attrs))))
+              "only head and ephemeral cursors, no document or steps"))
         (is (= 1 (count actions)) "only the unrelated-render button registers an action")))))
 
 (deftest document-watch-survives-opening-and-closing-another-tab

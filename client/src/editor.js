@@ -5,6 +5,7 @@ import {undo, redo} from 'prosemirror-history';
 import {Session} from './protocol.js';
 import {createSync} from './sync.js';
 import {schema} from './schema.js';
+import {cursorPlugin, cursorKey, remotePositions, createCursorSender} from './cursors.js';
 import 'prosemirror-view/style/prosemirror.css';
 
 // Sessions outlive a remount of the same element (Hyper morphs), so unsent
@@ -12,7 +13,7 @@ import 'prosemirror-view/style/prosemirror.css';
 const sessions = new Map();
 
 function newSession() {
-  return new Session({plugins: [keymap({
+  return new Session({plugins: [cursorPlugin(), keymap({
     'Mod-z': undo, 'Mod-y': redo, 'Shift-Mod-z': redo,
     'Mod-b': toggleMark(schema.marks.strong), 'Mod-i': toggleMark(schema.marks.em),
   }), keymap(baseKeymap)]});
@@ -20,7 +21,7 @@ function newSession() {
 
 // `head` is the Hyper-rendered {epoch version} notification; documents and
 // steps travel over `endpoint` (see sync.js).
-export function mount(root, host, endpoint, head) {
+export function mount(root, host, endpoint, head, cursors) {
   const key = `${host.id}|${endpoint}`;
   const session = sessions.get(key) || newSession();
   sessions.delete(key);
@@ -29,6 +30,15 @@ export function mount(root, host, endpoint, head) {
   const status = root.querySelector('#status');
   const draftButton = root.querySelector('#draft');
   let offline = false;
+  let peers = cursors;
+  let sender;
+  function decorate() {
+    if (!session.state || !view) return;
+    // Keep the last decorations (mapped by the plugin) until caught up.
+    if (peers?.epoch === session.epoch && peers.version !== session.version) return;
+    session.apply(session.state.tr.setMeta(cursorKey, remotePositions(session, peers)));
+    view.updateState(session.state);
+  }
 
   function render() {
     host.pmSession = session;
@@ -39,8 +49,11 @@ export function mount(root, host, endpoint, head) {
           dispatchTransaction(tr) {
             session.apply(tr); view.updateState(session.state);
             if (tr.docChanged) sync.kick();
+            sender?.kick();
             render();
-          }});
+          },
+          handleDOMEvents: {focus: () => { sender?.kick(); return false; },
+            blur: () => { sender?.kick(); return false; }}});
         host.pmView = view;
       } else if (view.state !== session.state) view.updateState(session.state);
       view.setProps({editable: () => session.phase === 'ready'});
@@ -53,7 +66,7 @@ export function mount(root, host, endpoint, head) {
   }
 
   const sync = createSync({session, endpoint,
-    onChange() { offline = false; render(); },
+    onChange() { offline = false; render(); decorate(); sender?.kick(); },
     onError(e) { offline = true; console.warn('pm sync', e); }});
 
   draftButton.onclick = () => {
@@ -61,7 +74,10 @@ export function mount(root, host, endpoint, head) {
     const a = document.createElement('a'); a.href = url; a.download = 'prosemirror-draft.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const onVisible = () => { if (document.visibilityState === 'visible') sync.check(); };
+  sender = createCursorSender({session,endpoint,focused:()=>!!view?.hasFocus() && document.visibilityState === 'visible'});
+  const onVisible = () => { if (document.visibilityState === 'visible') sync.check(); sender.kick(); };
+  const onLeave = () => sender.stop();
+  window.addEventListener('pagehide', onLeave);
   const onOnline = () => sync.check();
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('online', onOnline);
@@ -70,9 +86,11 @@ export function mount(root, host, endpoint, head) {
   sync.start();
   sync.notify(head);
   return {
-    update(next) { sync.notify(next); },
+    update(next, nextPeers) { peers = nextPeers; sync.notify(next); if (peers) sync.notify(peers); decorate(); },
     dispose() {
       sync.stop();
+      sender.stop();
+      window.removeEventListener('pagehide', onLeave);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
       sessions.set(key, session);

@@ -27,3 +27,23 @@ pm-editor { margin-top: 1.5rem; }
 .ProseMirror:focus { outline: 2px solid #28789b; }
 button { padding: .5rem .8rem; cursor: pointer; }
 #status { font-size: .9rem; color: #465f6b; }
+.pm-remote-caret {
+  position: relative;
+  border-left: 2px solid var(--cursor-color);
+  margin-left: -1px;
+  margin-right: -1px;
+  pointer-events: none;
+  user-select: none;
+}
+.pm-remote-label {
+  position: absolute;
+  left: -2px;
+  bottom: 100%;
+  background: var(--cursor-color);
+  color: white;
+  font: 11px/1.4 system-ui, sans-serif;
+  padding: 1px 5px;
+  border-radius: 3px 3px 3px 0;
+  white-space: nowrap;
+}
+.pm-remote-selection { background: color-mix(in srgb, var(--cursor-color) 22%, transparent); }

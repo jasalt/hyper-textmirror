@@ -26,6 +26,18 @@
     (a/submit! doc (at/req doc))
     (is (= {:epoch (:epoch (a/snapshot doc)) :version 1} (a/head doc)))))
 
+(deftest cursor-post-is-separate-and-uses-server-identity
+  (let [d (at/fresh) store (hpm.collab.cursors/create-store d)
+        h (app d {:cursors (constantly store)})
+        payload (json/generate-string (merge (a/head d) {:instance "tab" :anchor 2 :head 4 :user "forged"}))]
+    (try
+      (is (= "accepted" (:status (body (post* h "/collab/demo/cursors" payload)))))
+      (is (= "server-user" (get-in (hpm.collab.cursors/snapshot store) [:peers "tab" :user])))
+      (is (= 0 (:version (a/head d))))
+      (is (= 403 (:status (post* h "/collab/demo/cursors" payload {"origin" "https://evil" "host" "localhost"}))))
+      (is (= 413 (:status (post* h "/collab/demo/cursors" (apply str (repeat 4097 "x"))))))
+      (finally (hpm.collab.cursors/dispose! store)))))
+
 (deftest unrelated-requests-pass-through
   (let [h (app (at/fresh))]
     (is (= 299 (:status (get* h "/"))))

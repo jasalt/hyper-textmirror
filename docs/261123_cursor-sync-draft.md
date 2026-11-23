@@ -1,9 +1,36 @@
 # Remote cursor sync — draft
 
-Status: design draft, 2026-11-23. Nothing here is implemented or tested. It
-assumes the notify-and-pull refactor recommended in `261113_architecture-review.md`
-(option 1) is done first. Goal: Google Docs–style display of other tabs' carets
-and selections (name, colour, selection highlight) in the ProseMirror editor.
+Status: implemented 2026-11-23 after the notify-and-pull refactor. Other tabs'
+carets and selections are shown with a server-assigned colour and user label.
+Implementation: `hpm.collab.cursors`, `POST /collab/:id/cursors`,
+`client/src/cursors.js`. The design below is retained as background; differences
+and remaining limits are listed here and in `unimplemented.md`.
+
+- Cursors are a separate atom, mapped synchronously by an authority watch under
+  the document lock. Hyper renders its snapshot in a `cursors` prop alongside
+  `head`; cursor movements do not change the authority or serialize its log.
+- Sender: inverse mapping through pending steps, 80 ms throttle, one request at
+  a time, fresh-position heartbeat every 10 s; no retry of an old position.
+- Receiver: maps through pending local steps; preserves mapped decorations
+  while waiting for a newer-version packet to catch up. Older packets are ignored.
+- `pagehide`/dispose sends a best-effort removal; focus/visibility loss hides
+  the cursor. A daemon sweep every 5 s expires cursors after 30 s without an
+  update. No Hyper teardown hook is installed.
+- Demo identity is the server's `Anonymous`; colour is chosen from a fixed
+  palette using the instance id. At most 100 peers per document, 4 KiB POST
+  bodies. There is no authorization or per-instance rate limit.
+- Widget caret + inline selection decoration, styled inside the shadow root.
+  Labels do not fade. IME behavior is not verified.
+- Tests: inverse/pending mapping, older/future/epoch filtering, clamping,
+  decoration mapping, sender serialization/coalescing, server mapping/deletion,
+  epoch reset, expiry, and HTTP identity/origin/body limits. Headed browser:
+  caret and range shown across tabs, range stays on the same text after an
+  insertion before it, closing the other window removes its caret.
+
+## Historical design rationale
+
+The following compares notify-and-pull with the earlier feed protocol, not the
+current implementation.
 
 ## Why build it on notify-and-pull
 

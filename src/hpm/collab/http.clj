@@ -12,7 +12,8 @@
   never from the request body."
   (:require [cheshire.core :as json]
             [clojure.string :as str]
-            [hpm.collab.authority :as a])
+            [hpm.collab.authority :as a]
+            [hpm.collab.cursors :as cursors])
   (:import (java.io InputStream)
            (java.net URI)))
 
@@ -54,7 +55,7 @@
         r (a/steps-since doc since)]
     (respond 200 (cond-> (assoc r :epoch epoch) (:gap r) (update :gap name)))))
 
-(defn- submit-response [doc req {:keys [user max-body]}]
+(defn- submit-response [doc req {:keys [user max-body cursor-store]}]
   (let [ctype (or (header req "content-type") "")]
     (cond
       (not (same-origin? req)) (error 403 "Cross-origin request")
@@ -66,7 +67,9 @@
           (let [parsed (try (json/parse-string body true) (catch Exception _ ::bad))]
             (if-not (map? parsed)
               (error 400 "Expected a JSON object")
-              (respond 200 (a/submit! doc (assoc parsed :user (user req)))))))))))
+              (respond 200 (if cursor-store
+                             (cursors/update! cursor-store (user req) parsed)
+                             (a/submit! doc (assoc parsed :user (user req))))))))))))
 
 (defn wrap-collab
   "Ring middleware serving the collaboration endpoints under `prefix` (default
@@ -74,16 +77,19 @@
   :user (fn [req] user), :max-body bytes."
   [handler {:keys [document prefix] :or {prefix "/collab"} :as opts}]
   (let [opts (merge {:max-body default-max-body :user (constantly nil)} opts)
-        pattern (re-pattern (str "^" (java.util.regex.Pattern/quote prefix) "/([A-Za-z0-9_-]+)(/steps)?$"))]
+        pattern (re-pattern (str "^" (java.util.regex.Pattern/quote prefix) "/([A-Za-z0-9_-]+)(/steps|/cursors)?$"))]
     (fn [req]
       (if-let [[_ id steps?] (re-matches pattern (or (:uri req) ""))]
         (if-let [doc (document id)]
-          (case [(:request-method req) (boolean steps?)]
-            [:get false] (respond 200 (a/snapshot doc))
-            [:get true] (if-let [since (parse-since (get-in req [:query-params "since"]))]
+          (case [(:request-method req) steps?]
+            [:get nil] (respond 200 (a/snapshot doc))
+            [:get "/steps"] (if-let [since (parse-since (get-in req [:query-params "since"]))]
                           (steps-response doc since)
                           (error 400 "since must be a non-negative integer"))
-            [:post true] (submit-response doc req opts)
+            [:post "/steps"] (submit-response doc req opts)
+            [:post "/cursors"] (if-let [store (when-let [lookup (:cursors opts)] (lookup id))]
+                                   (submit-response doc req (assoc opts :cursor-store store :max-body 4096))
+                                   (error 404 "Cursors unavailable"))
             (error 405 "Method not allowed"))
           (error 404 "Unknown document"))
         (handler req)))))

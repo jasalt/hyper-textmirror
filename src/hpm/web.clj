@@ -4,7 +4,8 @@
             [hyper.core :as h]
             [hpm.editor :refer [pm-editor]]
             [hpm.collab.authority :as authority]
-            [hpm.collab.http :as collab-http]))
+            [hpm.collab.http :as collab-http]
+            [hpm.collab.cursors :as cursors]))
 
 (defonce server* (atom nil))
 (defonce code-version* (atom 0))
@@ -13,6 +14,16 @@
 (defonce document*
   (authority/new-document
    {:doc {:type "doc" :content [{:type "paragraph" :content [{:type "text" :text "Edit together. "}]}]}}))
+
+(defonce cursor-store (cursors/create-store document*))
+
+(defonce cursor-sweeper
+  (let [executor (java.util.concurrent.Executors/newSingleThreadScheduledExecutor
+                  (reify java.util.concurrent.ThreadFactory
+                    (newThread [_ runnable] (doto (Thread. runnable "cursor-expiry") (.setDaemon true)))))]
+    (.scheduleAtFixedRate executor ^Runnable #(cursors/expire! cursor-store)
+                          5 5 java.util.concurrent.TimeUnit/SECONDS)
+    executor))
 
 (defn home [_]
   (let [counter* (h/tab-cursor :counter 0)]
@@ -24,11 +35,12 @@
      ;; Let Hyper generate a tab-scoped region ID. In v0.3.0 a shared
      ;; explicit ID also shares the document watch key across tabs.
      ;; Only {epoch version} is rendered: coalesced renders lose nothing.
-     (h/reactive [document*]
+     (h/reactive [document* (:state cursor-store)]
                  [:section
                   (pm-editor {:id "demo-editor"
                               :endpoint "/collab/demo"
-                              :head (authority/head document*)})])]))
+                              :head (authority/head document*)
+                              :cursors (cursors/snapshot cursor-store)})])]))
 
 (def routes [["/" {:name :home :title "hyper-prosemirror" :get #'home}]])
 
@@ -54,7 +66,8 @@
     :source-map? (= "true" (System/getenv "SOURCE_MAPS"))
     :head #'page-head
     :middleware [#(collab-http/wrap-collab % {:document (fn [id] (when (= id "demo") document*))
-                                              :user (constantly "anonymous")})]))
+                                              :user (constantly "Anonymous")
+                                              :cursors (fn [id] (when (= id "demo") cursor-store))})]))
 
 (defn stop! []
   (when-let [server @server*]

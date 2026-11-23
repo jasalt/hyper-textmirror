@@ -1,7 +1,7 @@
 # Unimplemented and unverified
 
 What hyper-prosemirror does **not** do yet, as of 2026-11-23 (commit `ab0fd3d`, notify-and-pull
-sync). "Unverified" means the code path exists but has no test or browser evidence. Design
+sync, with remote cursors added afterwards). "Unverified" means the code path exists but has no test or browser evidence. Design
 background: `collab-plan.md`, `261113_architecture-review.md`, `261123_cursor-sync-draft.md`.
 Evidence for what works: `integration-testing.md`.
 
@@ -63,7 +63,12 @@ Evidence for what works: `integration-testing.md`.
 
 ## Features
 
-- **Remote cursors / presence** (phase 7): designed in `261123_cursor-sync-draft.md`, not built.
+- **Remote cursors** are built; see `261123_cursor-sync-draft.md`. Remaining:
+  authenticated names, label fade, per-instance rate limiting, IME verification,
+  and an authoritative disconnect hook. Closing sends a best-effort removal;
+  after a crash the cursor expires in 30–35 s. Colours can collide.
+- Presence shares the editor's reactive region with the head notification (but
+  not document steps). No scale test of cursor-driven renders is done.
 - **Editing UI**: no toolbar or menu, no input rules, no list commands (`wrapInList`,
   `splitListItem`) even though the schema has list nodes. Only base keymap, undo/redo and
   bold/italic shortcuts.

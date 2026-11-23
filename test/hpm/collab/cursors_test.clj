@@ -29,3 +29,15 @@
       (is (= "reset" (:epoch (c/snapshot store))))
       (is (empty? (:peers (c/snapshot store))))
       (finally (c/dispose! store)))))
+
+(deftest deletion-clamps-and-epoch-change-clears-live-cursors
+  (let [d (at/fresh) s (c/create-store d)]
+    (try
+      (c/update! s "u" (merge (a/head d) {:instance "a" :anchor 999 :head 999}))
+      (is (< (get-in (c/snapshot s) [:peers "a" :head]) 999))
+      (c/update! s "u" (merge (a/head d) {:instance "a" :anchor 2 :head 4}))
+      (a/submit! d (at/req d {:steps [{:stepType "replace" :from 1 :to 6}]}))
+      (is (= [1 1] ((juxt :anchor :head) (get-in (c/snapshot s) [:peers "a"]))))
+      (swap! d assoc :epoch "new")
+      (is (empty? (:peers (c/snapshot s))))
+      (finally (c/dispose! s)))))

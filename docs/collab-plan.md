@@ -18,12 +18,13 @@ v0.3.0 (`e3ebe1a`), prosemirror-state 1.4.4, -view 1.43.0, -model 1.25.13, -tran
   |---|---|---|
   | Document, version, step log, request outcomes | Document authority | per-document atom (`hpm.collab.authority`) |
   | EditorState, confirmed version, unconfirmed steps, in-flight request, selection, undo | Browser | `pm-editor` session (`client/src/protocol.js`) |
-  | Remote selections | Presence | separate atom, not built (`261123_cursor-sync-draft.md`) |
+  | Remote selections | Presence | separate cursor atom (`hpm.collab.cursors`), mapped to head; see `261123_cursor-sync-draft.md` |
 
   Hyper tab state holds nothing for collaboration.
 - **Hyper announces, HTTP delivers.** Renders carry only `{epoch version}`. A notification that
   is coalesced, dropped or stale costs nothing: the client compares it with its own version and
-  pulls what it is missing. Steps and outcomes never pass through rendering or Hyper actions.
+  pulls what it is missing. Steps and outcomes never pass through rendering or Hyper actions. Ephemeral cursors
+  are a separate `cursors` prop, published over `POST /collab/:id/cursors`.
 - **Requests are immutable and idempotent.** A batch keeps its `request-id` until it has an
   outcome; the authority returns the stored outcome for a retry. The client never treats "the
   version changed" as "my request finished": it waits for the outcome, then for its steps.
@@ -163,7 +164,7 @@ criteria must pass before the next phase starts.
 
 Status: phases 0–3 are done; 4 and 5 are partly done under the notify-and-pull design (Node
 tests cover lost responses, missed notifications, coalesced and overlapping pulls; browser
-reconnect and hot-swap checks are not done). 6 and 7 are not started. The phase texts below
+reconnect and hot-swap checks are not done). 6 is not started; 7 has a working cursor implementation (see the cursor draft's status). The phase texts below
 are the original plan and still mention delivery acks and feeds, which no longer exist;
 `unimplemented.md` tracks what remains.
 
