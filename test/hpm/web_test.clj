@@ -1,8 +1,21 @@
 (ns hpm.web-test
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is]]
+            [hpm.collab.authority :as a]
             [hpm.web :as web]
             [hyper.context :as context]
-            [hyper.subview :as subview]))
+            [hyper.subview :as subview]
+            [hyper.test :as ht]))
+
+(deftest editor-props-are-only-a-version-notification
+  (let [doc* (atom @web/document*)]
+    (with-redefs [web/document* doc*]
+      (let [{:keys [body-html actions]} (ht/test-page web/home)]
+        (is (str/includes? body-html "endpoint=\"/collab/demo\""))
+        (is (str/includes? body-html (str "&quot;version&quot;:" (:version (a/head doc*)))))
+        (is (not (str/includes? body-html "steps")) "no steps or outcomes are rendered")
+        (is (not (str/includes? body-html "&quot;doc&quot;")) "no document is rendered")
+        (is (= 1 (count actions)) "only the unrelated-render button registers an action")))))
 
 (deftest document-watch-survives-opening-and-closing-another-tab
   (let [app* (atom {})
