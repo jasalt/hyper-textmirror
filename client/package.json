@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Browser bundle for the pm-editor component: ProseMirror, the shared schema and the collab client protocol.",
   "scripts": {
-    "build": "vite build",
+    "build": "npm run schema-spec && vite build",
     "watch": "vite build --watch",
     "test": "node --test test/*.test.js",
     "schema-spec": "node scripts/schema-spec.mjs > schema-spec.json"

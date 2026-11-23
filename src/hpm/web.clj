@@ -1,16 +1,41 @@
 (ns hpm.web
   "Minimal Hyper application; restart with (start!) after changing handler options."
   (:require [clojure.java.io :as io]
-            [hyper.core :as h]))
+            [hyper.core :as h]
+            [hpm.editor :refer [pm-editor]]
+            [hpm.collab.authority :as authority]
+            [hpm.collab.delivery :as delivery]))
 
 (defonce server* (atom nil))
 (defonce code-version* (atom 0))
 (defonce hyper-state* (atom {}))
 
+(defonce document*
+  (authority/new-document
+   {:doc {:type "doc" :content [{:type "paragraph" :content [{:type "text" :text "Edit together. "}]}]}}))
+
 (defn home [_]
-  [:main
-   [:h1 "hyper-prosemirror"]
-   [:p "Hyper project skeleton. Ready for ProseMirror integration."]])
+  (let [tab* (h/tab-cursor [:pm "demo"] {})
+        counter* (h/tab-cursor :counter 0)]
+    [:main
+     [:h1 "Collaborative ProseMirror"]
+     [:p "Open this page in another tab. Edits are validated by native Clojure and delivered over Hyper SSE."]
+     [:button {:data-on:click (h/action (swap! counter* inc))} "Unrelated render"]
+     [:span {:id "counter"} " Count: " @counter*]
+     (h/reactive [document* tab*]
+                 [:section {:id "document-region"}
+                  (pm-editor
+                   {:id "demo-editor"
+                    :feed (delivery/feed document* @tab*)
+                    :data-on:pm-hello (h/action
+                                       (reset! tab* (delivery/hello @tab* document* (:instance $detail))))
+                    :data-on:pm-resync (h/action
+                                        (reset! tab* (delivery/resync @tab* document* (:instance $detail))))
+                    :data-on:pm-submit (h/action
+                                        (let [[tab _out] (delivery/submit @tab* document* (assoc $detail :user "anonymous"))]
+                                          (reset! tab* tab)))
+                    :data-on:pm-ack (h/action
+                                     (reset! tab* (delivery/ack @tab* document* $detail)))})])]))
 
 (def routes [["/" {:name :home :title "hyper-prosemirror" :get #'home}]])
 
@@ -19,7 +44,8 @@
         digest (.digest (java.security.MessageDigest/getInstance "SHA-256")
                         (.getBytes css java.nio.charset.StandardCharsets/UTF_8))
         version (.formatHex (java.util.HexFormat/of) digest)]
-    [[:link {:rel "stylesheet" :href (str "/app.css?v=" version)}]]))
+    [[:link {:rel "stylesheet" :href "/pm/hyper-prosemirror-client.css"}]
+     [:link {:rel "stylesheet" :href (str "/app.css?v=" version)}]]))
 
 (defn watch-code!
   "Re-evaluating view functions refreshes connected clients."

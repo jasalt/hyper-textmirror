@@ -1,6 +1,8 @@
 :root {
   font-family: system-ui, sans-serif;
-  color-scheme: light dark;
+  color-scheme: light;
+  color: #172d36;
+  background: #f5f8fa;
 }
 
 body {
@@ -12,3 +14,16 @@ main {
   margin: 3rem auto;
   padding: 0 1.5rem;
 }
+
+pm-editor { margin-top: 1.5rem; }
+.ProseMirror {
+  min-height: 15rem;
+  padding: 1rem 1.5rem;
+  background: white;
+  border: 1px solid #a7bac4;
+  border-radius: .5rem;
+  line-height: 1.6;
+}
+.ProseMirror:focus { outline: 2px solid #28789b; }
+button { padding: .5rem .8rem; cursor: pointer; }
+#status { font-size: .9rem; color: #465f6b; }

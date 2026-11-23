@@ -1,0 +1,146 @@
+{
+  "nodes": [
+    [
+      "doc",
+      {
+        "content": "block+"
+      }
+    ],
+    [
+      "paragraph",
+      {
+        "content": "inline*",
+        "group": "block"
+      }
+    ],
+    [
+      "blockquote",
+      {
+        "content": "block+",
+        "group": "block",
+        "defining": true
+      }
+    ],
+    [
+      "horizontal_rule",
+      {
+        "group": "block"
+      }
+    ],
+    [
+      "heading",
+      {
+        "content": "inline*",
+        "group": "block",
+        "defining": true,
+        "attrs": {
+          "level": {
+            "default": 1,
+            "validate": "number"
+          }
+        }
+      }
+    ],
+    [
+      "code_block",
+      {
+        "content": "text*",
+        "marks": "",
+        "group": "block",
+        "defining": true,
+        "code": true
+      }
+    ],
+    [
+      "text",
+      {
+        "group": "inline"
+      }
+    ],
+    [
+      "image",
+      {
+        "group": "inline",
+        "inline": true,
+        "attrs": {
+          "src": {
+            "validate": "string"
+          },
+          "alt": {
+            "default": null,
+            "validate": "string|null"
+          },
+          "title": {
+            "default": null,
+            "validate": "string|null"
+          }
+        }
+      }
+    ],
+    [
+      "hard_break",
+      {
+        "group": "inline",
+        "inline": true
+      }
+    ],
+    [
+      "ordered_list",
+      {
+        "content": "list_item+",
+        "group": "block",
+        "attrs": {
+          "order": {
+            "default": 1,
+            "validate": "number"
+          }
+        }
+      }
+    ],
+    [
+      "bullet_list",
+      {
+        "content": "list_item+",
+        "group": "block"
+      }
+    ],
+    [
+      "list_item",
+      {
+        "content": "paragraph block*",
+        "defining": true
+      }
+    ]
+  ],
+  "marks": [
+    [
+      "link",
+      {
+        "inclusive": false,
+        "attrs": {
+          "href": {
+            "validate": "string"
+          },
+          "title": {
+            "default": null,
+            "validate": "string|null"
+          }
+        }
+      }
+    ],
+    [
+      "em",
+      {}
+    ],
+    [
+      "strong",
+      {}
+    ],
+    [
+      "code",
+      {
+        "code": true
+      }
+    ]
+  ]
+}
