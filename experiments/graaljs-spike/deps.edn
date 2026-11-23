@@ -1,0 +1,6 @@
+;; Standalone spike: not on the app classpath.
+{:paths ["src"]
+ :deps {org.clojure/clojure {:mvn/version "1.12.4"}
+        org.graalvm.polyglot/polyglot {:mvn/version "25.5.5.0.3"}
+        org.graalvm.polyglot/js-community {:mvn/version "25.5.5.0.3" :extension "pom"}}
+ :mvn/local-repo "../../.devenv/m2"}

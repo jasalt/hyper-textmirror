@@ -1,0 +1,14 @@
+{
+  "name": "graaljs-spike",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "rolldown -c rolldown.config.js" },
+  "dependencies": {
+    "prosemirror-model": "1.25.13",
+    "prosemirror-transform": "1.12.7",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-schema-basic": "1.2.5",
+    "prosemirror-schema-list": "^1.5.0"
+  },
+  "devDependencies": { "rolldown": "*" }
+}
