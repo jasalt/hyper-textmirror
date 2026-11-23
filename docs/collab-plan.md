@@ -1,6 +1,8 @@
 # Collaborative ProseMirror on Hyper: plan
 
-Status: plan, not implemented. Targets Hyper v0.3.0 (`e3ebe1a`), prosemirror-state 1.4.4,
+Status: authority and delivery state are implemented and tested on the JVM (`hpm.collab.authority`,
+`hpm.collab.delivery`). The Hyper wiring, the client bundle and everything after phase 1 are not
+built. Targets Hyper v0.3.0 (`e3ebe1a`), prosemirror-state 1.4.4,
 -view 1.43.0, -model 1.25.13, -transform 1.12.7, -collab 1.3.1.
 
 ## Principles
@@ -66,18 +68,28 @@ that document:
    different digest returns `conflict`.
 2. Authorize the user, which returns `forbidden` on failure. Then check `epoch` and
    `schema-version` (`wrong-epoch`) and `version = current` (`stale {:current v}`).
-3. In JS: `Step.fromJSON` → `apply` each step to the current doc → `doc.check()`, plus size
-   limits. If any step fails, the whole batch is rejected as `invalid {:reason}`.
+3. `step-from-json` → attribute guard → `apply-step` for each step → `check`, plus size limits. If any step fails, the whole batch is rejected as `invalid {:reason}`.
 4. Append the steps with their client id, set the new doc and version, and record the outcome.
 5. Persist (phase 6), then publish. Watchers only ever see committed state.
 
 Outcome: `{:request-id :status "accepted"|"stale"|"invalid"|"forbidden"|"conflict"|"wrong-epoch"
 :from :to :current}`.
 
-The JS engine is decided in phase 0. The first choice is **GraalJS embedded**
-(`org.graalvm.polyglot`, interpreter mode on a stock JDK). It uses one `Context` per document or
-a single-threaded executor, because a Context isn't thread-safe. The fallback is a small Node
-sidecar on localhost. Both run the same `pm-authority.js`.
+**Engine decision (supersedes the GraalJS-first plan).** Steps are validated on the JVM by
+`prosemirror-clj` (sibling repo, `:local/root` for now), not by embedded JS. The GraalJS spike
+(`experiments/graaljs-spike/`) showed Temurin runs JS in the interpreter 15-60x slower than Node, so
+GraalJS would have required switching the JDK. The port was checked against the pinned JS under
+random and mutated step workloads (see its README for scope and limits). It is not a proof:
+treat any divergence found in production as a port bug and add it to the differential generator.
+Measured warm cost is about 1.7 ms per step on a 2000-paragraph document (JS: 0.30 ms).
+GraalJS (`pkgs.graalvmPackages.graalvm-ce`) remains the fallback if a divergence cannot be fixed.
+
+Implementation notes that differ from the sketch above:
+- `submit!` re-serializes accepted steps through the port, so clients never forward extra keys.
+- `attr` and `docAttr` steps naming an attribute the node type does not declare are rejected;
+  upstream silently accepts them.
+- Rejections other than `stale` and `wrong-epoch` are remembered for idempotent retries too.
+- `max-steps`, `max-doc-size` and the request-table bound are options with defaults.
 
 ### Delivery (`hpm.collab.delivery`)
 
