@@ -2,7 +2,10 @@
  :deps {org.clojure/clojure {:mvn/version "1.13.0-alpha11"}
         ai.dyal/hyper {:git/url "https://github.com/dynamic-alpha/hyper"
                        :git/tag "v0.3.0"
-                       :git/sha "e3ebe1a3dd53c2cecd083206a00ac1abb9b01ba2"}}
+                       :git/sha "e3ebe1a3dd53c2cecd083206a00ac1abb9b01ba2"}
+        ;; Step authority. Sibling checkout for now; switch to a git coordinate
+        ;; once prosemirror-clj is published.
+        prosemirror-clj/prosemirror-clj {:local/root "../prosemirror-clj"}}
  :mvn/local-repo ".devenv/m2"
  :aliases
  {:app {:main-opts ["-m" "hpm.web"]}
