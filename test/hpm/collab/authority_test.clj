@@ -65,7 +65,9 @@
       [(insert-step 6 "ok") {:stepType "evil"}] #"No step type evil"
       [(insert-step 6 "ok")
        {:stepType "replace" :from 1 :to 1 :slice {:content [{:type "script"}]}}] #"Unknown node type: script"
-      [(insert-step 6 "ok") {:stepType "replace" :from 0 :to 14}] #"Invalid content"
+      [(insert-step 6 "ok") {:stepType "replace" :from 0 :to 16}] #"Invalid content"
+      ;; ends inside the heading: depths do not line up
+      [(insert-step 6 "ok") {:stepType "replace" :from 0 :to 14}] #"Inconsistent open depths"
       [{:stepType "replace" :from 1.5 :to 2}] #"Invalid input"
       [] #"(?i)no steps")))
 
