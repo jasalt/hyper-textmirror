@@ -1,12 +1,19 @@
 # hyper-prosemirror
 
-Runnable project skeleton extracted from `../hyper-pim`, using Clojure and
-Hyper v0.3.0. ProseMirror dependencies and editor behavior are not implemented yet.
-No PIM code, credentials, persisted data, generated files, or Git history is copied.
+Collaborative ProseMirror demo using Hyper v0.3.0 and the native Clojure step
+validator in `../prosemirror-clj`. Open two tabs: local typing is immediate;
+the server validates and orders steps, and Hyper delivers changes over SSE.
+
+This is an in-memory, anonymous demo, not a production service: restarting the
+JVM loses the document. There is no authentication, persistence, presence or
+multi-document routing. Recovery preserves unsaved edits as downloadable JSON
+rather than automatically replaying them at potentially stale positions.
 
 ## Development
 
-Requires Nix and devenv (direnv is optional).
+Requires Nix and devenv (direnv is optional), and a sibling checkout of
+`prosemirror-clj` (currently a `:local/root` dependency). `devenv up` installs and
+builds the pinned browser bundle before starting the JVM.
 
 ```sh
 cd hyper-prosemirror
@@ -42,20 +49,38 @@ refresh connected clients. Restart the app after changing handler options.
 Without the development processes:
 
 ```sh
+cd client && npm ci && npm run build && cd ..
 devenv shell -- clojure -M:app       # PORT defaults to 3010
 devenv shell -- clojure -M:dev:repl  # bare JVM nREPL
 ```
 
 ## Layout
 
-- `src/hpm/web.clj` — minimal page, routes and server lifecycle
+- `src/hpm/web.clj` — collaborative demo page, Hyper actions and server lifecycle
+- `src/hpm/editor.clj` — seamless `defc` wrapper (props down, events up)
+- `src/hpm/collab/authority.clj` — validated document, step log, idempotency and limits
+- `src/hpm/collab/delivery.clj` — per-tab boot, ack, outcomes and replayable feed
+- `client/` — pinned npm dependencies, Vite library build, JS schema and protocol
+  tests. `npm run build` writes `resources/public/pm/` (gitignored). This is
+  separate from the development-only Vite proxy in `browser-repl/`.
 - `dev/hpm/dev.clj` — nREPL/app entry point and CSS watcher
 - `resources/public/app.css` — starter stylesheet
 - `browser-repl/` — Vite proxy and Squint tooling, including the inherited
   Squint #1065 compatibility patch
-- `test/` — empty test directory, ready for behavior tests
+- `test/` — authority/delivery tests and client/native version/schema parity checks
 - `deps.edn`, `devenv.*` — pinned dependencies and development environment
 
-Run future Clojure tests with `devenv tasks run hpm:test` or
-`devenv shell -- clojure -X:test`. No PIM-specific tests were carried over.
+Run all build/test gates with `devenv tasks run hpm:test`, or separately:
+
+```sh
+cd client && npm ci && npm test && npm run build && cd ..
+devenv shell -- clojure -X:test
+```
+
 `devenv test` manages its own processes; stop `devenv up` first.
+For JS changes, rebuild the bundle (or run `cd client && npm run watch`) and
+reload the page. Hyper component hot swaps retain the editor session in memory.
+Do not put `data-on:input` or `data-on:keydown` handlers above the editor: its
+native typing events cross the shadow boundary.
+
+See `docs/integration-testing.md` for headed-browser evidence and remaining gaps.
