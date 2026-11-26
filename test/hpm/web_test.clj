@@ -20,6 +20,15 @@
     (is (str/includes? markdown "<strong>together</strong>"))
     (is (str/includes? markdown "Accepted version 0"))))
 
+(deftest shared-markdown-richtext-view
+  (let [home (:body-html (ht/test-page web/home))
+        page (:body-html (ht/test-page web/markdown-richtext-page))]
+    (is (str/includes? home "href=\"/markdown-richtext\""))
+    (is (str/includes? page "<markdown-richtext-editor"))
+    (is (str/includes? page "endpoint=\"/collab/markdown-richtext/demo\""))
+    (is (not (identical? web/markdown-document* web/markdown-richtext-document*)))
+    (is (not (identical? web/prosemirror-markdown-document* web/markdown-richtext-document*)))))
+
 (deftest editor-props-are-only-a-version-notification
   (let [doc* (atom @web/document*)]
     (with-redefs [web/document* doc*]

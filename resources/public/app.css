@@ -15,7 +15,7 @@ main {
   padding: 0 1.5rem;
 }
 
-pm-editor, markdown-editor, pm-markdown-editor { display: block; margin-top: 1.5rem; }
+pm-editor, markdown-editor, pm-markdown-editor, markdown-richtext-editor { display: block; margin-top: 1.5rem; }
 .markdown-page { max-width: 90rem; }
 .markdown-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; }
 .markdown-workspace > * { min-width: 0; }
@@ -35,6 +35,7 @@ pm-editor, markdown-editor, pm-markdown-editor { display: block; margin-top: 1.5
   border-radius: .5rem;
   line-height: 1.6;
 }
+.ProseMirror img { max-width: 100%; height: auto; }
 .ProseMirror:focus { outline: 2px solid #28789b; }
 button { padding: .5rem .8rem; cursor: pointer; }
 #status { font-size: .9rem; color: #465f6b; }

@@ -3,11 +3,13 @@
   (:require [clojure.java.io :as io]
             [hyper.core :as h]
             [hpm.editor :refer [pm-editor]]
+            [hpm.uploads :as uploads]
             [hpm.collab.authority :as authority]
             [hpm.collab.http :as collab-http]
             [hpm.collab.cursors :as cursors]
             [hpm.markdown.authority :as markdown]
             [hpm.markdown.editor :refer [markdown-editor]]
+            [hpm.markdown-richtext.editor :refer [markdown-richtext-editor]]
             [hpm.markdown.preview :as preview]
             [hpm.prosemirror-markdown :as pm-markdown]
             [hpm.prosemirror-markdown.editor :refer [pm-markdown-editor]]))
@@ -27,6 +29,12 @@
 
 (defonce markdown-cursor-store
   (cursors/create-store markdown-document* {:advance-cursor markdown/advance-cursor}))
+
+(defonce markdown-richtext-document*
+  (markdown/new-document {:text "# One document, two editors\n\nEdit **either pane**. Each keeps its own cursor.\n"}))
+
+(defonce markdown-richtext-cursor-store
+  (cursors/create-store markdown-richtext-document* {:advance-cursor markdown/advance-cursor}))
 
 (defonce markdown-preview*
   (atom (let [{:keys [epoch version text]} (markdown/snapshot markdown-document*)]
@@ -75,18 +83,20 @@
                   (reify java.util.concurrent.ThreadFactory
                     (newThread [_ runnable] (doto (Thread. runnable "cursor-expiry") (.setDaemon true)))))]
     (.scheduleAtFixedRate executor ^Runnable #(doseq [store [cursor-store markdown-cursor-store
-                                                             prosemirror-markdown-cursor-store]]
+                                                             prosemirror-markdown-cursor-store
+                                                             markdown-richtext-cursor-store]]
                                                 (cursors/expire! store))
                           5 5 java.util.concurrent.TimeUnit/SECONDS)
     executor))
 
 (defn home [_]
   [:main [:h1 "Collaborative editors"]
-   [:p "Three independent documents; one Hyper application and shared synchronization transport."]
+   [:p "Four independent demos; one Hyper application and shared synchronization transport."]
    [:ul
     [:li [:a {:href "/prosemirror"} "ProseMirror — rich text"]]
     [:li [:a {:href "/prosemirror-markdown"} "ProseMirror — Markdown-compatible rich text"]]
-    [:li [:a {:href "/markdown"} "CodeMirror — Markdown source and server preview"]]]])
+    [:li [:a {:href "/markdown"} "CodeMirror — Markdown source and server preview"]]
+    [:li [:a {:href "/markdown-richtext"} "Markdown + rich text — edit the same document"]]]])
 
 (defn prosemirror-page [_]
   (let [counter* (h/tab-cursor :counter 0)]
@@ -141,10 +151,22 @@
                    [:h2 "Preview"] [:p.preview-version (str "Accepted version " version)]
                    @hiccup]))]])
 
+(defn markdown-richtext-page [_]
+  [:main.markdown-page
+   [:a {:href "/"} "← Editors"]
+   [:h1 "Markdown + rich text"]
+   [:p "Both panes edit one Markdown document with independent cursors. Rich-text edits normalize Markdown syntax. Use CommonMark content; unsupported Markdown extensions may be lost on rich-text edits."]
+   (h/reactive [markdown-richtext-document* (:state markdown-richtext-cursor-store)]
+               (markdown-richtext-editor {:id "markdown-richtext-demo"
+                                          :endpoint "/collab/markdown-richtext/demo"
+                                          :head (markdown/head markdown-richtext-document*)
+                                          :cursors (cursors/snapshot markdown-richtext-cursor-store)}))])
+
 (def routes
   [["/" {:name :home :title "Collaborative editors" :get #'home}]
    ["/prosemirror" {:name :prosemirror :title "ProseMirror" :get #'prosemirror-page}]
    ["/markdown" {:name :markdown :title "Markdown" :get #'markdown-page}]
+   ["/markdown-richtext" {:name :markdown-richtext :title "Markdown + rich text" :get #'markdown-richtext-page}]
    ["/prosemirror-markdown" {:name :prosemirror-markdown :title "ProseMirror Markdown"
                               :get #'prosemirror-markdown-page}]])
 
@@ -169,7 +191,8 @@
                     :watches [code-version*]
                     :source-map? (= "true" (System/getenv "SOURCE_MAPS"))
                     :head #'page-head
-                    :middleware [#(collab-http/wrap-collab % {:document (fn [id] (when (= id "demo") document*))
+                    :middleware [uploads/wrap-uploads
+                                 #(collab-http/wrap-collab % {:document (fn [id] (when (= id "demo") document*))
                                                               :user (constantly "Anonymous")
                                                               :cursors (fn [id] (when (= id "demo") cursor-store))})
                                  #(collab-http/wrap-collab % {:prefix "/collab/markdown"
@@ -179,6 +202,13 @@
                                                               :changes markdown/updates-since :submit markdown/submit!
                                                               :changes-path "updates"
                                                               :cursors (fn [id] (when (= id "demo") markdown-cursor-store))})
+                                 #(collab-http/wrap-collab % {:prefix "/collab/markdown-richtext"
+                                                              :document (fn [id] (when (= id "demo") markdown-richtext-document*))
+                                                              :user (constantly "Anonymous")
+                                                              :snapshot markdown/snapshot :head markdown/head
+                                                              :changes markdown/updates-since :submit markdown/submit!
+                                                              :changes-path "updates"
+                                                              :cursors (fn [id] (when (= id "demo") markdown-richtext-cursor-store))})
                                  #(collab-http/wrap-collab % {:prefix "/collab/prosemirror-markdown"
                                                               :document (fn [id] (when (= id "demo") prosemirror-markdown-document*))
                                                               :user (constantly "Anonymous")

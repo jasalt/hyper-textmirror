@@ -1,22 +1,45 @@
 # hyper-prosemirror
 
-Three independent collaborative editor demos in one Hyper v0.3.0 application:
+Four independent collaborative editor demos in one Hyper v0.3.0 application:
 
 - `/` — links to all three editors.
 - `/prosemirror` — rich text, validated by native Clojure in `../prosemirror-clj`.
 - `/markdown` — CodeMirror 6 source editing, with a JVM-rendered Markdown preview.
 - `/prosemirror-markdown` — rich text in `prosemirror-markdown`'s CommonMark schema,
   with accepted nodes serialized back to raw Markdown on the JVM.
+- `/markdown-richtext` — editable Markdown on the left and editable ProseMirror
+  rich text on the right, sharing one collaborative Markdown document. Each pane
+  retains its own selection. Rich-text edits normalize Markdown formatting; use
+  CommonMark content (unsupported Markdown extensions can be lost on rich edits).
+  Source-pane remote cursors use Markdown offsets; rich-pane remote cursors are
+  not displayed. Both panes support file drops.
 
 Open either editor in two tabs: typing is local and immediate; the server orders
 and validates updates. Hyper announces versions over SSE; editors pull changes
 and submit batches over HTTP. All editors show remote carets and selections.
-The three views do **not** edit or convert the same document.
+The four demos have separate documents. Only the two panes within
+`/markdown-richtext` edit the same document.
 
 This is an in-memory, anonymous demo, not a production service: restarting the
-JVM loses all documents. There is no authentication or persistence. Recovery
+JVM loses all documents. There is no authentication or document persistence. Recovery
 preserves unsaved edits as downloadable JSON (PM) or Markdown (CM), rather than
 replaying them at potentially stale positions.
+
+### File drops
+
+Drop files onto any editor to upload them (maximum 10 MiB per file). PNG, JPEG,
+GIF, and WebP are inserted as images; other files become download links.
+CodeMirror shows Markdown references and its accepted preview renders images.
+ProseMirror Markdown shows images in the editor and references in its raw Markdown
+preview. Pending drop positions track collaborative edits; failed uploads show an
+error without inserting a broken reference.
+
+`POST /uploads` accepts raw bytes with `Content-Type: application/octet-stream`
+and `X-File-Upload: 1`, returning `{url, image}`. `GET /uploads/<id>` serves the
+file. Files are saved under generated names in ignored `data/uploads/` and survive
+restarts, independently of the in-memory documents. Non-image files are forced
+to download. Uploads are anonymous, with no quotas or automatic orphan cleanup;
+this endpoint is for the demo, not untrusted public hosting.
 
 ## Development
 

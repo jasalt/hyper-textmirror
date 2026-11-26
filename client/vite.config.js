@@ -8,6 +8,7 @@ export default defineConfig({
     lib: {entry: {
       editor: fileURLToPath(new URL('./src/editor.js', import.meta.url)),
       'prosemirror-markdown': fileURLToPath(new URL('./src/prosemirror-markdown/editor.js', import.meta.url)),
+      'markdown-richtext': fileURLToPath(new URL('./src/markdown-richtext/editor.js', import.meta.url)),
       markdown: fileURLToPath(new URL('./src/markdown/editor.js', import.meta.url)),
     }, formats: ['es'], fileName: (_format, name) => `${name}.js`},
     sourcemap: true,

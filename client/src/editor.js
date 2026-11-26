@@ -1,4 +1,6 @@
 import {EditorView} from 'prosemirror-view';
+import {Fragment, Slice} from 'prosemirror-model';
+import {fileDrops} from './uploads.js';
 import {keymap} from 'prosemirror-keymap';
 import {baseKeymap, toggleMark} from 'prosemirror-commands';
 import {undo, redo} from 'prosemirror-history';
@@ -31,7 +33,12 @@ export function mount(root, host, endpoint, head, cursors, options = {}) {
   const draftButton = root.querySelector('#draft');
   let offline = false;
   let peers = cursors;
-  let sender;
+  let sender, drops;
+  const originalApply = session.apply.bind(session);
+  session.apply = tr => {
+    drops?.map(pos => tr.mapping.map(pos));
+    return originalApply(tr);
+  };
   function decorate() {
     if (!session.state || !view) return;
     // Keep the last decorations (mapped by the plugin) until caught up.
@@ -55,6 +62,18 @@ export function mount(root, host, endpoint, head, cursors, options = {}) {
           handleDOMEvents: {focus: () => { sender?.kick(); return false; },
             blur: () => { sender?.kick(); return false; }}});
         host.pmView = view;
+        drops = fileDrops(editor, {
+          ready: () => session.phase === 'ready', epoch: () => session.epoch,
+          position: event => view.posAtCoords({left: event.clientX, top: event.clientY})?.pos,
+          insert(pos, files) {
+            const schema = view.state.schema;
+            const nodes = files.map(file => file.image
+              ? schema.nodes.image.create({src: file.url, alt: file.name})
+              : schema.text(file.name, [schema.marks.link.create({href: file.url})]));
+            view.dispatch(view.state.tr.replaceRange(pos, pos, new Slice(Fragment.fromArray(nodes), 0, 0)).scrollIntoView());
+            view.focus();
+          },
+        });
       } else if (view.state !== session.state) view.updateState(session.state);
       view.setProps({editable: () => session.phase === 'ready'});
     }
@@ -90,6 +109,8 @@ export function mount(root, host, endpoint, head, cursors, options = {}) {
     dispose() {
       sync.stop();
       sender.stop();
+      drops?.dispose();
+      session.apply = originalApply;
       window.removeEventListener('pagehide', onLeave);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
