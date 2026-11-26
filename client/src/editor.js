@@ -12,8 +12,8 @@ import 'prosemirror-view/style/prosemirror.css';
 // work and undo history survive re-renders.
 const sessions = new Map();
 
-function newSession() {
-  return new Session({plugins: [cursorPlugin(), keymap({
+function newSession(schema, plugins) {
+  return new Session({schema, plugins: [...plugins, cursorPlugin(), keymap({
     'Mod-z': undo, 'Mod-y': redo, 'Shift-Mod-z': redo,
     'Mod-b': toggleMark(schema.marks.strong), 'Mod-i': toggleMark(schema.marks.em),
   }), keymap(baseKeymap)]});
@@ -21,9 +21,9 @@ function newSession() {
 
 // `head` is the Hyper-rendered {epoch version} notification; documents and
 // steps travel over `endpoint` (see sync.js).
-export function mount(root, host, endpoint, head, cursors) {
+export function mount(root, host, endpoint, head, cursors, options = {}) {
   const key = `${host.id}|${endpoint}`;
-  const session = sessions.get(key) || newSession();
+  const session = sessions.get(key) || newSession(options.schema || schema, options.plugins || []);
   sessions.delete(key);
   let view = null;
   const editor = root.querySelector('#editor');

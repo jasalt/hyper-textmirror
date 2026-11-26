@@ -11,7 +11,8 @@ import {schema} from './schema.js';
 // Phases: loading (no document) -> ready; recovery (needs a fresh boot) ->
 // ready, or draft if unsent local work had to be set aside.
 export class Session {
-  constructor({instance = crypto.randomUUID(), id = () => crypto.randomUUID(), plugins = []} = {}) {
+  constructor({instance = crypto.randomUUID(), id = () => crypto.randomUUID(), plugins = [], schema: editorSchema = schema} = {}) {
+    this.schema = editorSchema;
     this.instance = instance;
     this.id = id;
     this.plugins = plugins;
@@ -43,7 +44,7 @@ export class Session {
   boot({epoch, version, doc}) {
     if (!this.needsBoot) return;
     this.epoch = epoch;
-    this.state = EditorState.create({schema, doc: schema.nodeFromJSON(doc),
+    this.state = EditorState.create({schema: this.schema, doc: this.schema.nodeFromJSON(doc),
       plugins: [history(), ...this.plugins, collab({version, clientID: this.instance})]});
     this.inFlight = null;
     this.known = version;
@@ -72,7 +73,7 @@ export class Session {
     if (r.to <= this.version) return;
     const offset = this.version - r.from;
     try {
-      this.apply(receiveTransaction(this.state, r.steps.slice(offset).map(s => Step.fromJSON(schema, s)),
+      this.apply(receiveTransaction(this.state, r.steps.slice(offset).map(s => Step.fromJSON(this.schema, s)),
         r['client-ids'].slice(offset)));
     } catch (e) { this.recover(`apply-steps: ${e.message}`); }
   }

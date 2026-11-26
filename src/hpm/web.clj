@@ -8,7 +8,9 @@
             [hpm.collab.cursors :as cursors]
             [hpm.markdown.authority :as markdown]
             [hpm.markdown.editor :refer [markdown-editor]]
-            [hpm.markdown.preview :as preview]))
+            [hpm.markdown.preview :as preview]
+            [hpm.prosemirror-markdown :as pm-markdown]
+            [hpm.prosemirror-markdown.editor :refer [pm-markdown-editor]]))
 
 (defonce server* (atom nil))
 (defonce code-version* (atom 0))
@@ -37,19 +39,53 @@
 
 (add-watch markdown-document* ::preview publish-markdown-preview!)
 
+(defonce prosemirror-markdown-document*
+  (authority/new-document
+   {:schema pm-markdown/schema
+    :doc {:type "doc"
+          :content [{:type "heading" :attrs {:level 1}
+                     :content [{:type "text" :text "Collaborative Markdown"}]}
+                    {:type "paragraph"
+                     :content [{:type "text" :text "Edit "}
+                               {:type "text" :marks [{:type "strong"}] :text "together"}
+                               {:type "text" :text " in another tab as rich text."}]}
+                    {:type "bullet_list" :attrs {:tight true}
+                     :content [{:type "list_item"
+                                :content [{:type "paragraph" :content [{:type "text" :text "ProseMirror owns typing and selections."}]}]}
+                               {:type "list_item"
+                                :content [{:type "paragraph" :content [{:type "text" :text "Hyper renders this preview from accepted nodes."}]}]}]}]}}))
+
+(defonce prosemirror-markdown-cursor-store
+  (cursors/create-store prosemirror-markdown-document*))
+
+(defonce prosemirror-markdown-preview*
+  (atom (let [{:keys [epoch version doc]} (authority/snapshot prosemirror-markdown-document*)]
+          {:epoch epoch :version version :markdown (delay (pm-markdown/to-markdown doc))})))
+
+(defn publish-prosemirror-markdown-preview! [_ _ old new]
+  (when (not= (select-keys old [:epoch :version]) (select-keys new [:epoch :version]))
+    (reset! prosemirror-markdown-preview*
+            {:epoch (:epoch new) :version (:version new)
+             :markdown (delay (pm-markdown/to-markdown @(:doc new)))})))
+
+(add-watch prosemirror-markdown-document* ::preview publish-prosemirror-markdown-preview!)
+
 (defonce cursor-sweeper
   (let [executor (java.util.concurrent.Executors/newSingleThreadScheduledExecutor
                   (reify java.util.concurrent.ThreadFactory
                     (newThread [_ runnable] (doto (Thread. runnable "cursor-expiry") (.setDaemon true)))))]
-    (.scheduleAtFixedRate executor ^Runnable #(doseq [store [cursor-store markdown-cursor-store]] (cursors/expire! store))
+    (.scheduleAtFixedRate executor ^Runnable #(doseq [store [cursor-store markdown-cursor-store
+                                                             prosemirror-markdown-cursor-store]]
+                                                (cursors/expire! store))
                           5 5 java.util.concurrent.TimeUnit/SECONDS)
     executor))
 
 (defn home [_]
   [:main [:h1 "Collaborative editors"]
-   [:p "Two independent documents; one Hyper application and shared synchronization transport."]
+   [:p "Three independent documents; one Hyper application and shared synchronization transport."]
    [:ul
     [:li [:a {:href "/prosemirror"} "ProseMirror — rich text"]]
+    [:li [:a {:href "/prosemirror-markdown"} "ProseMirror — Markdown-compatible rich text"]]
     [:li [:a {:href "/markdown"} "CodeMirror — Markdown source and server preview"]]]])
 
 (defn prosemirror-page [_]
@@ -69,6 +105,24 @@
                               :endpoint "/collab/demo"
                               :head (authority/head document*)
                               :cursors (cursors/snapshot cursor-store)})])]))
+
+(defn prosemirror-markdown-page [_]
+  [:main.markdown-page.prosemirror-markdown-page
+   [:a {:href "/"} "← Editors"]
+   [:h1 "Collaborative ProseMirror Markdown"]
+   [:p "Open this page in another tab to edit rich text in a Markdown-compatible schema. Preview shows the accepted Markdown source."]
+   [:div.markdown-workspace
+    (h/reactive [prosemirror-markdown-document* (:state prosemirror-markdown-cursor-store)]
+                [:section [:h2 "Source"]
+                 (pm-markdown-editor {:id "prosemirror-markdown-demo"
+                                      :endpoint "/collab/prosemirror-markdown/demo"
+                                      :head (authority/head prosemirror-markdown-document*)
+                                      :cursors (cursors/snapshot prosemirror-markdown-cursor-store)})])
+    (h/reactive [prosemirror-markdown-preview*]
+                (let [{:keys [epoch version markdown]} @prosemirror-markdown-preview*]
+                  [:section.markdown-preview {:data-epoch epoch :data-version version}
+                   [:h2 "Raw Markdown"] [:p.preview-version (str "Accepted version " version)]
+                   [:pre.markdown-source @markdown]]))]])
 
 (defn markdown-page [_]
   [:main.markdown-page
@@ -90,7 +144,9 @@
 (def routes
   [["/" {:name :home :title "Collaborative editors" :get #'home}]
    ["/prosemirror" {:name :prosemirror :title "ProseMirror" :get #'prosemirror-page}]
-   ["/markdown" {:name :markdown :title "Markdown" :get #'markdown-page}]])
+   ["/markdown" {:name :markdown :title "Markdown" :get #'markdown-page}]
+   ["/prosemirror-markdown" {:name :prosemirror-markdown :title "ProseMirror Markdown"
+                              :get #'prosemirror-markdown-page}]])
 
 (defn page-head [_]
   (let [css (slurp (io/resource "public/app.css"))
@@ -122,7 +178,11 @@
                                                               :snapshot markdown/snapshot :head markdown/head
                                                               :changes markdown/updates-since :submit markdown/submit!
                                                               :changes-path "updates"
-                                                              :cursors (fn [id] (when (= id "demo") markdown-cursor-store))})]))
+                                                              :cursors (fn [id] (when (= id "demo") markdown-cursor-store))})
+                                 #(collab-http/wrap-collab % {:prefix "/collab/prosemirror-markdown"
+                                                              :document (fn [id] (when (= id "demo") prosemirror-markdown-document*))
+                                                              :user (constantly "Anonymous")
+                                                              :cursors (fn [id] (when (= id "demo") prosemirror-markdown-cursor-store))})]))
 
 (defn stop! []
   (when-let [server @server*]

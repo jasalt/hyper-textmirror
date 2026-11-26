@@ -1,18 +1,20 @@
 # hyper-prosemirror
 
-Two independent collaborative editor demos in one Hyper v0.3.0 application:
+Three independent collaborative editor demos in one Hyper v0.3.0 application:
 
-- `/` — links to both editors.
+- `/` — links to all three editors.
 - `/prosemirror` — rich text, validated by native Clojure in `../prosemirror-clj`.
 - `/markdown` — CodeMirror 6 source editing, with a JVM-rendered Markdown preview.
+- `/prosemirror-markdown` — rich text in `prosemirror-markdown`'s CommonMark schema,
+  with accepted nodes serialized back to raw Markdown on the JVM.
 
 Open either editor in two tabs: typing is local and immediate; the server orders
 and validates updates. Hyper announces versions over SSE; editors pull changes
-and submit batches over HTTP. Both editors show remote carets and selections.
-The two views do **not** edit or convert the same document.
+and submit batches over HTTP. All editors show remote carets and selections.
+The three views do **not** edit or convert the same document.
 
 This is an in-memory, anonymous demo, not a production service: restarting the
-JVM loses both documents. There is no authentication or persistence. Recovery
+JVM loses all documents. There is no authentication or persistence. Recovery
 preserves unsaved edits as downloadable JSON (PM) or Markdown (CM), rather than
 replaying them at potentially stale positions.
 
@@ -66,14 +68,18 @@ devenv shell -- clojure -M:dev:repl  # bare JVM nREPL
 - `src/hpm/web.clj` — landing/editor routes, independent demo state and server lifecycle
 - `src/hpm/markdown/` — text authority, ChangeSet application/mapping, Hyper CodeMirror
   wrapper and safe Nextjournal Markdown Hiccup rendering
+- `src/hpm/prosemirror_markdown/` — CommonMark-schema ProseMirror wrapper and
+  native accepted-node Markdown serialization
 - `src/hpm/editor.clj` — seamless `defc` wrapper; props are `endpoint` and `head` `{epoch version}`
 - `src/hpm/collab/authority.clj` — validated document, step log, idempotency and limits
 - `src/hpm/collab/cursors.clj` — shared ephemeral cursor lifecycle with pluggable PM/text mapping
 - `src/hpm/collab/http.clj` — shared bounded JSON transport, with default PM operations:
   `GET /collab/demo`, `GET|POST /collab/demo/steps`. Markdown uses
   `GET /collab/markdown/demo`, `GET|POST /collab/markdown/demo/updates`.
+  ProseMirror Markdown uses `GET /collab/prosemirror-markdown/demo` and
+  `GET|POST /collab/prosemirror-markdown/demo/steps`.
   Each endpoint also accepts `POST .../cursors`.
-- `client/` — pinned npm dependencies, Vite library build, JS schema, session
+- `client/` — pinned npm dependencies, Vite library build, JS schemas, session
   (`protocol.js`) and HTTP sync driver (`sync.js`) with Node tests. `npm run build` writes `resources/public/pm/` (gitignored). This is
   separate from the development-only Vite proxy in `browser-repl/`.
 - `dev/hpm/dev.clj` — nREPL/app entry point and CSS watcher
@@ -126,7 +132,7 @@ pending edits and stays at the last accepted state while offline. Raw HTML is
 shown as text; unsafe link/image schemes are refused. No browser Markdown parser
 or rich-text/source conversion is involved.
 
-Both browser sessions use `client/src/sync.js` and the latest-value cursor sender
+All browser sessions use `client/src/sync.js` and the latest-value cursor sender
 in `client/src/shared/`; model reconciliation and decorations remain editor-specific.
 The cursor store advances positions through accepted changes and maps outgoing
 selections back through pending local changes, just as on the PM side.

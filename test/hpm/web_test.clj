@@ -13,6 +13,7 @@
         markdown (:body-html (ht/test-page web/markdown-page))]
     (is (str/includes? home "href=\"/prosemirror\""))
     (is (str/includes? home "href=\"/markdown\""))
+    (is (str/includes? home "href=\"/prosemirror-markdown\""))
     (is (not (str/includes? home "<pm-editor")))
     (is (str/includes? markdown "<markdown-editor"))
     (is (str/includes? markdown "endpoint=\"/collab/markdown/demo\""))
