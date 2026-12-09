@@ -16,7 +16,7 @@
     gtk3 glib pango cairo gdk-pixbuf freetype fontconfig libGL
   ]);
   # Separate display from hyper-pim's :1.
-  processes.xwayland.exec = "PATH=${pkgs.xwayland}/bin:$PATH exec ${pkgs.xwayland-satellite}/bin/xwayland-satellite :2";
+  # processes.xwayland.exec = "PATH=${pkgs.xwayland}/bin:$PATH exec ${pkgs.xwayland-satellite}/bin/xwayland-satellite :2";
 
   languages.javascript = {
     enable = true;
