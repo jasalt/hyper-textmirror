@@ -4,6 +4,7 @@ Four independent collaborative editor demos in one Hyper v0.3.0 application:
 
 - `/` — links to all three editors.
 - `/prosemirror` — rich text, validated by native Clojure in `../prosemirror-clj`.
+  - <img width="2469" height="530" alt="Screenshot_20261209_093500" src="https://github.com/user-attachments/assets/5a8dc9e2-6a63-406e-a843-7301327fc00c" />
 - `/markdown` — CodeMirror 6 source editing, with a JVM-rendered Markdown preview.
 - `/prosemirror-markdown` — rich text in `prosemirror-markdown`'s CommonMark schema,
   with accepted nodes serialized back to raw Markdown on the JVM.
@@ -13,6 +14,9 @@ Four independent collaborative editor demos in one Hyper v0.3.0 application:
   CommonMark content (unsupported Markdown extensions can be lost on rich edits).
   Source-pane remote cursors use Markdown offsets; rich-pane remote cursors are
   not displayed. Both panes support file drops.
+
+[Screencast_20261209_092219.webm](https://github.com/user-attachments/assets/e298ed24-8f7c-412d-bfd4-32c8d1f0fa6a)
+
 
 Open either editor in two tabs: typing is local and immediate; the server orders
 and validates updates. Hyper announces versions over SSE; editors pull changes
