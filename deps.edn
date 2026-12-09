@@ -3,9 +3,8 @@
         ai.dyal/hyper {:git/url "https://github.com/dynamic-alpha/hyper"
                        :git/tag "v0.3.0"
                        :git/sha "e3ebe1a3dd53c2cecd083206a00ac1abb9b01ba2"}
-        ;; Step authority. Sibling checkout for now; switch to a git coordinate
-        ;; once prosemirror-clj is published.
-        prosemirror-clj/prosemirror-clj {:local/root "../prosemirror-clj"}
+        prosemirror-clj/prosemirror-clj {:git/url "https://github.com/jasalt/prosemirror-clj"
+                                       :git/sha "ccfce3a8740604b12a855bcda14652510f74c734"}
         io.github.nextjournal/markdown {:mvn/version "0.7.232"}}
  :mvn/local-repo ".devenv/m2"
  :aliases
